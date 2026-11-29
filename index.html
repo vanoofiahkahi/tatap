@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tatap — 8-bit video meetings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: playful arcade, same family as TransQuest and PhyQuest.
+IDEA: an arcade cabinet lobby under a pixel night sky; every video is a lit screen in a chunky frame.
+PICTURE: the camera preview in a notched pixel frame; in the call, the grid of framed screens.
+COLOUR and TYPE: night blue, cream ink, green go, gold titles, red stop; Press Start 2P + VT323.
+LAYOUT: lobby = logo, then preview + join panels side by side (stacked on phones); call = framed grid + pixel control bar.
+*/
+:root{
+  --bg:#0e1033;--panel:#203278;--panel2:#2a3f94;--ink:#fff7e0;--green:#4ce05a;--blue:#45b8ff;--gold:#ffc23a;
+  --bad:#ff4d6d;--mute:#a3acdf;--shadow:#070820;
+  --bevel:inset 4px 4px 0 rgba(255,255,255,.14),inset -4px -4px 0 rgba(0,0,0,.28);
+  --notch:0 -4px 0 0 var(--shadow),0 4px 0 0 var(--shadow),-4px 0 0 0 var(--shadow),4px 0 0 0 var(--shadow);
+  --drop:8px 8px 0 4px rgba(7,8,32,.55);
+  --px:"Press Start 2P","Courier New",monospace;--vt:"VT323","Courier New",monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:22px/1.2 var(--vt);-webkit-font-smoothing:none;-webkit-tap-highlight-color:transparent;overflow-x:clip}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(to bottom,transparent 0 2px,rgba(0,0,0,.16) 2px 4px)}
+#sky{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;z-index:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:0;background:none}
+:focus-visible{outline:4px dashed var(--gold);outline-offset:4px}
+
+/* shared pixel parts */
+.panel{position:relative;background:linear-gradient(var(--panel2),var(--panel2)) top/100% 8px no-repeat,var(--panel);padding:24px 18px 20px;box-shadow:var(--bevel),var(--notch),var(--drop)}
+.btn{font-family:var(--px);font-size:11px;line-height:1.5;text-transform:uppercase;color:var(--shadow);background:var(--ink);padding:14px 16px;min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:10px;white-space:nowrap;box-shadow:var(--bevel),var(--notch),6px 6px 0 4px rgba(7,8,32,.55);transition:transform .08s steps(2),filter .08s}
+@media (hover:hover){.btn:hover:not(:disabled){transform:translateY(-3px);filter:brightness(1.12)}}
+.btn:active:not(:disabled){transform:translateY(3px);box-shadow:inset 4px 4px 0 rgba(0,0,0,.3),var(--notch)}
+.btn.primary{background:var(--green)}
+.btn.blue{background:var(--blue)}
+.btn.big{font-size:13px;padding:16px 20px;animation:bob 2.4s steps(4) infinite}
+.btn:disabled{opacity:.45;cursor:default}
+.ico{width:24px;height:24px;flex:none;shape-rendering:crispEdges}
+@keyframes bob{50%{transform:translateY(-3px)}}
+@keyframes wob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes popin{0%{transform:scale(.9);opacity:0}100%{transform:none;opacity:1}}
+
+/* lobby */
+#lobby{position:relative;z-index:1;min-height:100%;display:flex;flex-direction:column;align-items:center;padding:28px max(4vw,16px) 40px}
+.logo{font-family:var(--px);font-size:clamp(34px,7vw,56px);line-height:1;color:var(--green);text-shadow:5px 5px 0 var(--shadow),-2px -2px 0 #1b6b26;display:flex;gap:.04em;margin:8px 0 14px}
+.logo span{display:inline-block;animation:wob 1.6s steps(3) infinite}
+.logo span:nth-child(2){animation-delay:.15s}.logo span:nth-child(3){animation-delay:.3s}.logo span:nth-child(4){animation-delay:.45s}.logo span:nth-child(5){animation-delay:.6s}
+.logo span:nth-child(n+4){color:var(--blue);text-shadow:5px 5px 0 var(--shadow),-2px -2px 0 #1f5f99}
+.tagline{font-family:var(--px);font-size:10px;line-height:1.8;color:var(--gold);text-shadow:2px 2px 0 var(--shadow);text-align:center;margin-bottom:28px}
+.lobby-main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;width:100%;max-width:1100px;align-items:start;animation:popin .3s steps(3)}
+.screen{position:relative;aspect-ratio:16/9;background:#000;box-shadow:var(--notch);overflow:hidden}
+.screen video{width:100%;height:100%;object-fit:cover;display:block}
+.mirror{transform:scaleX(-1)}
+.pv-msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute);font-size:22px}
+.pv-ctrls{display:flex;justify-content:center;gap:16px;margin-top:20px}
+h2{font-family:var(--px);font-weight:400;font-size:13px;line-height:1.6;color:var(--gold);text-shadow:3px 3px 0 var(--shadow);margin:0 0 12px}
+.sub{color:var(--mute);margin:0 0 20px}
+label.f{display:block;font-family:var(--px);font-size:9px;color:var(--mute);margin:0 0 8px;text-transform:uppercase}
+.input{width:100%;height:52px;background:var(--shadow);border:0;padding:0 14px;font-size:24px;box-shadow:inset 4px 4px 0 rgba(0,0,0,.4),var(--notch);color:var(--ink)}
+.input::placeholder{color:#5a6299}
+.row{display:flex;gap:16px;flex-wrap:wrap}
+.row .input{flex:1 1 170px}
+.or{display:flex;align-items:center;gap:12px;font-family:var(--px);font-size:9px;color:var(--mute);margin:26px 0 18px;text-transform:uppercase}
+.or::before,.or::after{content:"";flex:1;height:4px;background:repeating-linear-gradient(90deg,var(--mute) 0 4px,transparent 4px 8px);opacity:.5}
+.joining{background:var(--shadow);box-shadow:var(--notch);padding:12px 14px;margin:0 0 20px}
+.joining b{font-family:var(--px);font-size:11px;color:var(--green);font-weight:400}
+.note{font-size:19px;color:var(--mute);margin:24px 0 0}
+.warn{color:var(--bad)}
+
+/* call */
+#call{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;gap:14px;padding:14px 16px;flex-wrap:wrap}
+.mini{font-family:var(--px);font-size:12px;color:var(--green);text-shadow:2px 2px 0 var(--shadow)}
+.mini span{color:var(--blue)}
+.chip{font-family:var(--px);font-size:9px;line-height:1.5;background:var(--panel);box-shadow:var(--bevel),var(--notch);padding:8px 10px;white-space:nowrap;color:var(--ink)}
+.dot{display:inline-block;width:8px;height:8px;background:var(--mute);margin-right:8px;vertical-align:0}
+.dot.on{background:var(--green);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.4}}
+button.chip{cursor:pointer;margin-left:auto}
+.stage{flex:1;display:flex;flex-direction:column;gap:16px;padding:6px 16px 108px;overflow:hidden}
+#spot{flex:1;display:flex}
+#spot:empty{display:none}
+#spot .tile{flex:1;aspect-ratio:auto}
+#spot .tile video{object-fit:contain}
+#grid{flex:1;display:grid;gap:18px;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));align-content:center;max-width:calc((100vh - 190px) * 16 / 9 * var(--cols,1) / var(--rows,1));width:100%;margin:0 auto;padding:4px}
+#grid.strip{flex:0 0 auto;display:flex;overflow-x:auto;max-width:none;justify-content:center;padding:4px 4px 10px}
+#grid.strip .tile{flex:0 0 170px}
+.tile{position:relative;aspect-ratio:16/9;background:var(--panel);box-shadow:var(--notch),var(--drop);animation:popin .3s steps(3)}
+.tile video{width:100%;height:100%;object-fit:cover;display:block;background:#000}
+.tile.talk{box-shadow:0 -4px 0 0 var(--gold),0 4px 0 0 var(--gold),-4px 0 0 0 var(--gold),4px 0 0 0 var(--gold),0 0 0 8px var(--shadow),var(--drop)}
+.tag{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 60px);background:var(--shadow);padding:2px 8px 3px;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .wait{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--px);font-size:10px;color:var(--gold);animation:blink 1s steps(2) infinite}
+.tile .muted{position:absolute;right:8px;bottom:8px;width:30px;height:30px;background:var(--bad);display:grid;place-items:center;box-shadow:0 0 0 3px var(--shadow)}
+.tile .muted .ico{width:18px;height:18px}
+.tile .pinb{position:absolute;right:8px;top:8px;width:36px;height:36px;background:var(--shadow);display:grid;place-items:center;opacity:0;transition:opacity .1s steps(2)}
+.tile .pinb .ico{width:18px;height:18px}
+.tile:hover .pinb,.tile:focus-within .pinb,.tile.pin .pinb{opacity:1}
+@media (hover:none){.tile .pinb{opacity:.85}}
+
+.bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:14px;padding:14px 16px 16px;z-index:2}
+.cb{width:56px;height:56px;background:var(--ink);color:var(--shadow);display:grid;place-items:center;box-shadow:var(--bevel),var(--notch),4px 4px 0 2px rgba(7,8,32,.55);transition:transform .08s steps(2)}
+@media (hover:hover){.cb:hover:not(:disabled){transform:translateY(-3px)}}
+.cb:active:not(:disabled){transform:translateY(3px)}
+.cb.off{background:var(--bad);color:var(--ink)}
+.cb.active{background:var(--green)}
+.cb.leave{background:var(--bad);color:var(--ink);width:72px}
+.cb:disabled{opacity:.4;cursor:default}
+.cb .ico{width:28px;height:28px}
+
+#toast{position:fixed;left:50%;top:20px;transform:translate(-50%,-30px);opacity:0;z-index:60;font-family:var(--px);font-size:10px;line-height:1.6;color:var(--gold);background:var(--panel);box-shadow:var(--bevel),var(--notch),var(--drop);padding:12px 16px;transition:.2s steps(3);pointer-events:none;max-width:calc(100% - 40px);text-align:center;text-transform:uppercase}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:780px){
+  .lobby-main{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:600px){
+  #lobby{padding-top:18px}
+  .tagline{margin-bottom:20px}
+  .stage{padding:4px 10px 96px}
+  #grid{gap:12px;max-width:none}
+  #grid:not(.strip){align-content:stretch;grid-auto-rows:1fr}
+  .tile{aspect-ratio:auto}
+  .bar{gap:10px;padding:10px;bottom:12px}
+  .cb{width:50px;height:50px}
+  .cb.leave{width:60px}
+  .hide-sm{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<section id="lobby">
+  <div class="logo" aria-label="Tatap"><span>T</span><span>A</span><span>T</span><span>A</span><span>P</span></div>
+  <div class="tagline">VIDEO MEETINGS · ONE LINK · NO LOGIN</div>
+  <div class="lobby-main">
+    <div class="panel">
+      <h2>CAMERA CHECK</h2>
+      <div class="screen">
+        <video id="pv" autoplay playsinline muted></video>
+        <div class="pv-msg" id="pvMsg">STARTING CAMERA…</div>
+      </div>
+      <div class="pv-ctrls">
+        <button class="cb" id="pvMic"></button>
+        <button class="cb" id="pvCam"></button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2 id="title">PRESS START</h2>
+      <p class="sub" id="subtitle">Start a meeting, share the link, and talk. Calls go straight between browsers.</p>
+      <div class="joining" id="joining" hidden>Joining room <b id="joinCode"></b></div>
+      <label class="f" for="name">Player name</label>
+      <input class="input" id="name" maxlength="40" placeholder="e.g. Vano" autocomplete="nickname">
+      <div style="height:22px"></div>
+      <div class="row" id="startRow">
+        <button class="btn primary big" id="startBtn">▶ New meeting</button>
+      </div>
+      <div class="row" id="joinNowRow" hidden>
+        <button class="btn primary big" id="joinNow">▶ Join now</button>
+        <button class="btn" id="cancelJoin">New room</button>
+      </div>
+      <div id="codeArea">
+        <div class="or">or enter a code</div>
+        <form class="row" id="codeForm">
+          <input class="input" id="code" placeholder="abc-defg-hjk or link" autocomplete="off" spellcheck="false">
+          <button class="btn blue" id="codeBtn" type="submit">Join</button>
+        </form>
+      </div>
+      <p class="note">Best for up to 6 players. Screen sharing works on computers.</p>
+    </div>
+  </div>
+</section>
+
+<section id="call" hidden>
+  <div class="topbar">
+    <span class="mini">TAT<span>AP</span></span>
+    <span class="chip"><span class="dot" id="netDot"></span><span id="roomLbl"></span></span>
+    <span class="chip hide-sm" id="countLbl">1 PLAYER</span>
+    <button class="chip" id="sfxBtn">SFX ON</button>
+  </div>
+  <div class="stage">
+    <div id="spot"></div>
+    <div id="grid"></div>
+  </div>
+  <div class="bar" role="toolbar" aria-label="Call controls">
+    <button class="cb" id="micBtn"></button>
+    <button class="cb" id="camBtn"></button>
+    <button class="cb" id="shareBtn"></button>
+    <button class="cb" id="inviteBtn"></button>
+    <button class="cb leave" id="leaveBtn"></button>
+  </div>
+</section>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+{
+const PREFIX = 'tatap-v1-';            // namespace on the public PeerJS server
+const PEER_OPTS = window.TATAP_PEER_OPTS || {};   // empty = free PeerJS cloud server
+const $ = s => document.querySelector(s);
+
+// ---------- pixel icons (12×12 grids) ----------
+const GRIDS = {
+  mic:   ['....####....','...######...','...######...','...######...','...######...','.#.######.#.','.#..####..#.','..#......#..','...######...','.....##.....','.....##.....','...######...'],
+  cam:   ['............','............','########....','########..##','########.###','############','############','########.###','########..##','########....','............','............'],
+  share: ['############','#..........#','#....##....#','#...####...#','#..######..#','#....##....#','#....##....#','#..........#','############','............','....####....','...######...'],
+  mail:  ['............','............','############','##........##','#.#......#.#','#..#....#..#','#...#..#...#','#....##....#','#..........#','############','............','............'],
+  phone: ['............','............','............','............','..########..','.##########.','####....####','###......###','###......###','............','............','............'],
+  pin:   ['###......###','#..........#','#..........#','............','............','............','............','............','............','#..........#','#..........#','###......###']
+};
+function svg(rows, slash){
+  let r = '';
+  rows.forEach((row, y) => { for (let x = 0; x < 12; x++) if (row[x] === '#') r += `<rect x="${x}" y="${y}" width="1" height="1"/>`; });
+  if (slash) for (let i = 0; i < 12; i++) r += `<rect x="${i}" y="${i}" width="1" height="1"/><rect x="${Math.min(11, i + 1)}" y="${i}" width="1" height="1"/>`;
+  return `<svg class="ico" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">${r}</svg>`;
+}
+const ICON = { mic: svg(GRIDS.mic), micOff: svg(GRIDS.mic, true), cam: svg(GRIDS.cam), camOff: svg(GRIDS.cam, true),
+  share: svg(GRIDS.share), link: svg(GRIDS.mail), leave: svg(GRIDS.phone), pin: svg(GRIDS.pin) };
+
+// ---------- state ----------
+let camTrack = null, micTrack = null, camOn = true, micOn = true;
+let screenStream = null, avatarTrack = null, avatarCanvas = null, audioTrack = null, ac = null;
+let me = null, hub = null, hubConn = null, room = '', myName = '', leaving = false, retryT = 0, inCall = false;
+let sfxOn = true;
+try { sfxOn = localStorage.getItem('tatap-sfx') !== 'off'; } catch(e){}
+const peers = new Map();     // peerId -> {call, name, tile}
+const members = new Map();   // only used when this browser is the room's directory
+const meters = new Map();
+
+const toastEl = $('#toast'); let toastT;
+function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2600); }
+function safeName(s){ return String(s || '').replace(/\s+/g,' ').trim().slice(0,40) || 'Guest'; }
+function cleanCode(s){ const m = String(s).toLowerCase().match(/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\s*$/); return m ? m[1] : ''; }
+function newCode(){ const a = 'abcdefghjkmnpqrstuvwxyz'; const g = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => a[b % a.length]).join(''); return g(3)+'-'+g(4)+'-'+g(3); }
+function link(){ return location.origin + location.pathname + '#' + room; }
+
+// ---------- 8-bit sound effects ----------
+function blip(notes){
+  if (!sfxOn || !ac) return;
+  let t = ac.currentTime + 0.01;
+  for (const [f, d] of notes){
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'square'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d); t += d * 0.9;
+  }
+}
+const SFX = { join: () => blip([[523,.08],[659,.08],[784,.14]]), leave: () => blip([[659,.08],[523,.08],[392,.16]]), tap: () => blip([[880,.05]]) };
+
+// ---------- pixel sky ----------
+const sky = $('#sky'), sx = sky.getContext('2d'); let stars = [];
+function sizeSky(){
+  sky.width = Math.ceil(innerWidth / 4); sky.height = Math.ceil(innerHeight / 4);
+  stars = Array.from({length: Math.round(sky.width * sky.height / 260)}, () => ({x: Math.random() * sky.width | 0, y: Math.random() * sky.height | 0, p: Math.random() * 6, c: ['#fff7e0','#45b8ff','#ffc23a','#a3acdf'][Math.random() * 4 | 0]}));
+  drawSky(0);
+}
+function drawSky(t){
+  sx.fillStyle = '#0e1033'; sx.fillRect(0, 0, sky.width, sky.height);
+  for (const s of stars){ if (Math.sin(t / 700 + s.p) > -0.3){ sx.fillStyle = s.c; sx.fillRect(s.x, s.y, 1, 1); } }
+}
+sizeSky(); addEventListener('resize', sizeSky);
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(() => drawSky(performance.now()), 250);
+
+// ---------- media ----------
+async function getDevices(){
+  const tries = [{video:{width:{ideal:1280},height:{ideal:720}},audio:{echoCancellation:true,noiseSuppression:true}}, {audio:true}, {video:true}];
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
+  for (const c of tries){ try { return await navigator.mediaDevices.getUserMedia(c); } catch(e){} }
+  return null;
+}
+async function initMedia(){
+  const msg = $('#pvMsg');
+  if (!window.isSecureContext){ msg.innerHTML = '<span class="warn">CAMERA NEEDS AN HTTPS:// ADDRESS.<br>Open this page from your website, not as a file.</span>'; }
+  const s = await getDevices();
+  camTrack = s && s.getVideoTracks()[0] || null;
+  micTrack = s && s.getAudioTracks()[0] || null;
+  if (!camTrack && window.isSecureContext) msg.textContent = micTrack ? 'NO CAMERA FOUND. You can still join with audio.' : 'CAMERA AND MIC BLOCKED. Allow them in your browser settings, or join to watch and listen.';
+  else if (camTrack) msg.hidden = true;
+  camOn = !!camTrack; micOn = !!micTrack;
+  drawAvatar(); refreshVideo(); refreshButtons();
+}
+function initials(n){ return safeName(n).split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase(); }
+const FACE = ['...####...','.##oooo##.','.#oooooo#.','#oo#oo#oo#','#oooooooo#','#o#oooo#o#','#oo####oo#','.#oooooo#.','.##oooo##.','...####...'];
+function drawAvatar(){
+  if (!avatarCanvas){
+    avatarCanvas = document.createElement('canvas'); avatarCanvas.width = 640; avatarCanvas.height = 360;
+    avatarTrack = avatarCanvas.captureStream(5).getVideoTracks()[0];
+    setInterval(drawAvatar, 1000);  // keep frames flowing
+  }
+  const x = avatarCanvas.getContext('2d'), n = safeName($('#name').value || myName);
+  let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 4;
+  const col = ['#4ce05a','#45b8ff','#ffc23a','#ff6fae'][h];
+  x.fillStyle = '#203278'; x.fillRect(0, 0, 640, 360);
+  x.fillStyle = '#2a3f94'; x.fillRect(0, 0, 640, 16);
+  const S = 16, ox = 320 - 5 * S, oy = 60;
+  FACE.forEach((row, y) => [...row].forEach((c, i) => { if (c === '.') return; x.fillStyle = c === 'o' ? col : '#070820'; x.fillRect(ox + i * S, oy + y * S, S, S); }));
+  x.fillStyle = '#070820'; x.font = '28px "Press Start 2P", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(initials(n), 324, 290);
+  x.fillStyle = '#fff7e0'; x.fillText(initials(n), 320, 286);
+}
+function silentTrack(){
+  try { ac = ac || new AudioContext(); return ac.createMediaStreamDestination().stream.getAudioTracks()[0]; } catch(e){ return null; }
+}
+function outVideo(){ return screenStream ? screenStream.getVideoTracks()[0] : (camOn && camTrack) ? camTrack : avatarTrack; }
+function outStream(){ return new MediaStream([audioTrack, outVideo()].filter(Boolean)); }
+function selfVideoStream(){ return new MediaStream([outVideo()].filter(Boolean)); }
+
+function refreshVideo(){
+  const pv = $('#pv'), mirror = !screenStream && camOn && !!camTrack;
+  pv.srcObject = selfVideoStream(); pv.classList.toggle('mirror', mirror);
+  const sv = document.querySelector('#self video');
+  if (sv){ sv.srcObject = selfVideoStream(); sv.classList.toggle('mirror', mirror); }
+  const t = outVideo();
+  for (const {call} of peers.values()){
+    const pc = call.peerConnection; if (!pc) continue;
+    const tr = pc.getTransceivers().find(x => x.receiver.track && x.receiver.track.kind === 'video');
+    if (tr && tr.sender && t) tr.sender.replaceTrack(t).catch(() => {});
+  }
+}
+function setMic(on){ micOn = on && !!micTrack; if (micTrack) micTrack.enabled = micOn; SFX.tap(); refreshButtons(); }
+function setCam(on){ camOn = on && !!camTrack; if (camTrack) camTrack.enabled = camOn; SFX.tap(); refreshVideo(); refreshButtons(); }
+async function toggleScreen(){
+  if (screenStream) return stopScreen();
+  try { screenStream = await navigator.mediaDevices.getDisplayMedia({video:true, audio:false}); }
+  catch(e){ return; }
+  screenStream.getVideoTracks()[0].addEventListener('ended', stopScreen);
+  refreshVideo(); refreshButtons(); SFX.join(); toast('You are sharing your screen');
+}
+function stopScreen(){
+  if (!screenStream) return;
+  screenStream.getTracks().forEach(t => t.stop()); screenStream = null;
+  refreshVideo(); refreshButtons();
+}
+function refreshButtons(){
+  const setB = (el, on, onI, offI, onL, offL, has) => {
+    el.innerHTML = on ? onI : offI; el.classList.toggle('off', !on); el.disabled = !has;
+    el.setAttribute('aria-label', has ? (on ? onL : offL) : 'Not available'); el.title = el.getAttribute('aria-label');
+  };
+  setB($('#pvMic'), micOn, ICON.mic, ICON.micOff, 'Turn microphone off', 'Turn microphone on', !!micTrack);
+  setB($('#pvCam'), camOn, ICON.cam, ICON.camOff, 'Turn camera off', 'Turn camera on', !!camTrack);
+  setB($('#micBtn'), micOn, ICON.mic, ICON.micOff, 'Mute microphone', 'Unmute microphone', !!micTrack);
+  setB($('#camBtn'), camOn, ICON.cam, ICON.camOff, 'Turn camera off', 'Turn camera on', !!camTrack);
+  const sb = $('#shareBtn'); sb.innerHTML = ICON.share; sb.classList.toggle('active', !!screenStream);
+  sb.hidden = !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  sb.setAttribute('aria-label', screenStream ? 'Stop sharing' : 'Share screen'); sb.title = sb.getAttribute('aria-label');
+  $('#inviteBtn').innerHTML = ICON.link; $('#inviteBtn').title = 'Copy invite link'; $('#inviteBtn').setAttribute('aria-label', 'Copy invite link');
+  $('#leaveBtn').innerHTML = ICON.leave; $('#leaveBtn').title = 'Leave meeting'; $('#leaveBtn').setAttribute('aria-label', 'Leave meeting');
+  $('#sfxBtn').textContent = sfxOn ? 'SFX ON' : 'SFX OFF';
+  const selfMute = document.querySelector('#self .muted'); if (selfMute) selfMute.hidden = micOn;
+}
+
+// ---------- tiles ----------
+function makeTile(id, name, isSelf){
+  const t = document.createElement('div'); t.className = 'tile'; if (isSelf) t.id = 'self';
+  t.innerHTML = `<video autoplay playsinline${isSelf ? ' muted' : ''}></video><div class="wait">CONNECTING…</div><span class="tag"></span><span class="muted" hidden>${ICON.micOff}</span><button class="pinb" aria-label="Spotlight" title="Spotlight">${ICON.pin}</button>`;
+  t.querySelector('.tag').textContent = isSelf ? safeName(myName) + ' (you)' : safeName(name);
+  if (isSelf) t.querySelector('.wait').remove();
+  t.querySelector('.pinb').onclick = () => togglePin(t);
+  $('#grid').append(t); layout(); return t;
+}
+function togglePin(t){
+  const spot = $('#spot'), grid = $('#grid'), cur = spot.firstElementChild;
+  if (cur){ cur.classList.remove('pin'); grid.prepend(cur); }
+  if (cur !== t){ t.classList.add('pin'); spot.append(t); }
+  SFX.tap(); layout();
+}
+function layout(){
+  const grid = $('#grid'), pinned = !!$('#spot').firstElementChild;
+  grid.classList.toggle('strip', pinned);
+  const n = grid.children.length, narrow = innerWidth < 600;
+  const cols = narrow ? (n <= 2 ? 1 : 2) : (n <= 1 ? 1 : n <= 4 ? 2 : 3);
+  grid.style.setProperty('--cols', cols); grid.style.setProperty('--rows', Math.ceil(n / cols) || 1);
+  const total = peers.size + 1;
+  $('#countLbl').textContent = total + (total === 1 ? ' PLAYER' : ' PLAYERS');
+}
+addEventListener('resize', layout);
+
+function meter(stream, tile){
+  if (!ac || !stream.getAudioTracks().length) return;
+  try { const src = ac.createMediaStreamSource(stream), an = ac.createAnalyser(); an.fftSize = 512; src.connect(an); meters.set(tile, {an, buf: new Uint8Array(512)}); } catch(e){}
+}
+setInterval(() => {
+  for (const [tile, m] of meters){
+    if (!tile.isConnected){ meters.delete(tile); continue; }
+    m.an.getByteTimeDomainData(m.buf); let s = 0; for (const v of m.buf){ const x = (v - 128) / 128; s += x * x; }
+    tile.classList.toggle('talk', Math.sqrt(s / m.buf.length) > 0.045);
+  }
+}, 200);
+
+// ---------- calls (full mesh) ----------
+function attach(call, name){
+  const id = call.peer, tile = makeTile(id, name, false), v = tile.querySelector('video');
+  peers.set(id, {call, name: safeName(name), tile});
+  call.on('stream', s => { v.srcObject = s; v.play().catch(() => {}); const w = tile.querySelector('.wait'); if (w) w.remove(); meter(s, tile); });
+  const drop = () => { const p = peers.get(id); if (p && p.call === call) removePeer(id); };
+  call.on('close', drop); call.on('error', drop);
+  watchPc(call, drop);
+  layout();
+}
+function watchPc(call, drop){
+  const pc = call.peerConnection; if (!pc) return;
+  let t;
+  pc.addEventListener('connectionstatechange', () => {
+    const st = pc.connectionState;
+    clearTimeout(t);
+    if (st === 'failed' || st === 'closed') drop();
+    else if (st === 'disconnected') t = setTimeout(drop, 8000);
+  });
+}
+function removePeer(id){
+  const p = peers.get(id); if (!p) return;
+  peers.delete(id); members.delete(id);
+  try { p.call.close(); } catch(e){}
+  if (p.tile.classList.contains('pin')) $('#grid').append(p.tile);
+  p.tile.remove(); layout();
+  if (!leaving){ toast(p.name + ' left'); SFX.leave(); }
+}
+function callPeer(id, name){
+  if (leaving || peers.has(id) || id === me.id) return;
+  const c = me.call(id, outStream(), {metadata: {name: myName}});
+  if (c) attach(c, name);
+}
+function onIncoming(c){
+  if (leaving){ c.close(); return; }
+  const id = c.peer, old = peers.get(id);
+  const name = safeName(c.metadata && c.metadata.name);
+  if (old){
+    // both sides dialled at once: keep the call started by the smaller id
+    if (id < me.id){ peers.delete(id); try { old.call.close(); } catch(e){} old.tile.remove(); }
+    else { c.close(); return; }
+  }
+  c.answer(outStream());
+  attach(c, name);
+  toast(name + ' joined'); SFX.join();
+}
+
+// ---------- room directory ----------
+// The first browser in a room also claims the id "tatap-v1-<room>" and keeps the member list.
+// Newcomers ask it who is here, then call each person. If it leaves, someone else takes over.
+function hubId(){ return PREFIX + room; }
+function retry(ms){ clearTimeout(retryT); retryT = setTimeout(() => { if (!leaving && !hub && !(hubConn && hubConn.open)) claimHub(); }, ms); }
+function claimHub(){
+  if (leaving || hub) return;
+  const h = new Peer(hubId(), PEER_OPTS); let ok = false;
+  h.on('open', () => {
+    ok = true; hub = h; members.clear(); members.set(me.id, myName);
+    for (const [id, p] of peers) members.set(id, p.name);
+    setNet(true);
+  });
+  h.on('connection', conn => {
+    conn.on('data', d => {
+      if (!d || d.t !== 'hello' || typeof d.id !== 'string') return;
+      conn._mid = d.id; members.set(d.id, safeName(d.name));
+      conn.send({t: 'peers', list: [...members].filter(([id]) => id !== d.id)});
+    });
+    conn.on('close', () => { if (conn._mid && !peers.has(conn._mid)) members.delete(conn._mid); });
+  });
+  h.on('error', e => {
+    if (ok) return;
+    try { h.destroy(); } catch(_){}
+    if (e.type === 'unavailable-id') joinHub(); else retry(2000);
+  });
+  h.on('disconnected', () => { if (!leaving && hub === h) h.reconnect(); });
+}
+function joinHub(){
+  if (leaving) return;
+  const c = me.connect(hubId(), {reliable: true}); hubConn = c;
+  const giveUp = setTimeout(() => { if (hubConn === c && !c.open){ try { c.close(); } catch(e){} hubConn = null; retry(300 + Math.random() * 1200); } }, 9000);
+  c.on('open', () => { clearTimeout(giveUp); c.send({t: 'hello', id: me.id, name: myName}); setNet(true); });
+  c.on('data', d => {
+    if (!d || d.t !== 'peers' || !Array.isArray(d.list)) return;
+    for (const item of d.list){ if (Array.isArray(item) && typeof item[0] === 'string') callPeer(item[0], item[1]); }
+  });
+  c.on('close', () => { clearTimeout(giveUp); if (hubConn === c){ hubConn = null; retry(300 + Math.random() * 1500); } });
+  c.on('error', () => {});
+}
+function setNet(on){ $('#netDot').classList.toggle('on', on); }
+
+function startPeer(){
+  me = new Peer(PEER_OPTS);
+  me.on('open', () => claimHub());
+  me.on('call', onIncoming);
+  me.on('disconnected', () => { setNet(false); if (!leaving) setTimeout(() => { if (!leaving && me && me.disconnected && !me.destroyed) me.reconnect(); }, 1000); });
+  me.on('error', e => {
+    if (e.type === 'peer-unavailable'){
+      if (String(e.message).includes(hubId())){ hubConn = null; retry(300 + Math.random() * 1200); }
+      return;
+    }
+    if (['network','server-error','socket-error','socket-closed'].includes(e.type)){ setNet(false); toast('Connection problem, retrying…'); }
+  });
+}
+
+// ---------- join / leave ----------
+async function join(code){
+  room = cleanCode(code); if (!room){ toast('That code doesn’t look right'); return; }
+  if (!window.Peer){ toast('Couldn’t load the calling library. Check your connection.'); return; }
+  myName = safeName($('#name').value);
+  try { localStorage.setItem('tatap-name', myName); } catch(e){}
+  try { ac = ac || new AudioContext(); ac.resume(); } catch(e){}
+  audioTrack = micTrack || audioTrack || silentTrack();
+  leaving = false; inCall = true;
+  if (location.hash.slice(1) !== room) history.replaceState(null, '', '#' + room);
+  $('#lobby').hidden = true; $('#call').hidden = false; $('#roomLbl').textContent = room.toUpperCase();
+  $('#grid').innerHTML = ''; $('#spot').innerHTML = '';
+  drawAvatar();
+  makeTile('self', myName, true);
+  refreshVideo(); refreshButtons();
+  if (micTrack) meter(new MediaStream([micTrack]), $('#self'));
+  setNet(false); SFX.join();
+  startPeer();
+}
+function leave(){
+  if (!inCall) return;
+  leaving = true; inCall = false; clearTimeout(retryT);
+  stopScreen();
+  for (const p of peers.values()){ try { p.call.close(); } catch(e){} }
+  peers.clear(); members.clear();
+  try { hubConn && hubConn.close(); } catch(e){}
+  try { hub && hub.destroy(); } catch(e){}
+  try { me && me.destroy(); } catch(e){}
+  hub = hubConn = me = null;
+  $('#grid').innerHTML = ''; $('#spot').innerHTML = '';
+  $('#call').hidden = true; $('#lobby').hidden = false;
+  showLobbyFor(room); refreshVideo();
+  SFX.leave(); toast('You left the meeting');
+}
+addEventListener('pagehide', () => { if (inCall){ try { hub && hub.destroy(); me && me.destroy(); } catch(e){} } });
+
+async function invite(){
+  const url = link();
+  try { await navigator.clipboard.writeText(url); toast('Invite link copied'); SFX.tap(); }
+  catch(e){ toast(url); }
+}
+
+// ---------- lobby wiring ----------
+function showLobbyFor(code){
+  const c = cleanCode(code || '');
+  $('#joining').hidden = !c; $('#joinNowRow').hidden = !c; $('#startRow').hidden = !!c; $('#codeArea').hidden = !!c;
+  $('#joinCode').textContent = c.toUpperCase();
+  $('#title').textContent = c ? 'READY, PLAYER?' : 'PRESS START';
+}
+try { $('#name').value = localStorage.getItem('tatap-name') || ''; } catch(e){}
+$('#name').addEventListener('input', drawAvatar);
+$('#startBtn').onclick = () => join(newCode());
+$('#joinNow').onclick = () => join(location.hash.slice(1));
+$('#cancelJoin').onclick = () => { history.replaceState(null, '', location.pathname); showLobbyFor(''); };
+$('#codeForm').addEventListener('submit', e => { e.preventDefault(); join($('#code').value); });
+$('#pvMic').onclick = () => setMic(!micOn);
+$('#pvCam').onclick = () => setCam(!camOn);
+$('#micBtn').onclick = () => setMic(!micOn);
+$('#camBtn').onclick = () => setCam(!camOn);
+$('#shareBtn').onclick = toggleScreen;
+$('#inviteBtn').onclick = invite;
+$('#leaveBtn').onclick = leave;
+$('#sfxBtn').onclick = () => { sfxOn = !sfxOn; try { localStorage.setItem('tatap-sfx', sfxOn ? 'on' : 'off'); } catch(e){} refreshButtons(); SFX.tap(); };
+addEventListener('hashchange', () => { if (!inCall) showLobbyFor(location.hash.slice(1)); });
+if (document.fonts && document.fonts.load){ document.fonts.load('28px "Press Start 2P"').then(() => avatarCanvas && drawAvatar()).catch(() => {}); }
+
+showLobbyFor(location.hash.slice(1));
+refreshButtons();
+initMedia();
+}
+</script>
+</body>
+</html>
