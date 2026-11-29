@@ -86,9 +86,10 @@ label.f{display:block;font-family:var(--px);font-size:9px;color:var(--mute);marg
 @keyframes blink{50%{opacity:.4}}
 button.chip{cursor:pointer;margin-left:auto}
 .stage{flex:1;display:flex;flex-direction:column;gap:16px;padding:6px 16px 108px;overflow:hidden}
-#spot{flex:1;display:flex}
+#spot{flex:1 1 0;min-height:0;display:flex}
 #spot:empty{display:none}
-#spot .tile{flex:1;aspect-ratio:auto}
+#spot .tile{flex:1;aspect-ratio:auto;min-height:0}
+#spot .tile video{position:absolute;inset:0}
 #spot .tile video{object-fit:contain}
 #grid{flex:1;display:grid;gap:18px;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));align-content:center;max-width:calc((100vh - 190px) * 16 / 9 * var(--cols,1) / var(--rows,1));width:100%;margin:0 auto;padding:4px}
 #grid.strip{flex:0 0 auto;display:flex;overflow-x:auto;max-width:none;justify-content:center;padding:4px 4px 10px}
@@ -106,7 +107,7 @@ button.chip{cursor:pointer;margin-left:auto}
 @media (hover:none){.tile .pinb{opacity:.85}}
 
 .bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:14px;padding:14px 16px 16px;z-index:2}
-.cb{width:56px;height:56px;background:var(--ink);color:var(--shadow);display:grid;place-items:center;box-shadow:var(--bevel),var(--notch),4px 4px 0 2px rgba(7,8,32,.55);transition:transform .08s steps(2)}
+.cb{position:relative;width:56px;height:56px;background:var(--ink);color:var(--shadow);display:grid;place-items:center;box-shadow:var(--bevel),var(--notch),4px 4px 0 2px rgba(7,8,32,.55);transition:transform .08s steps(2)}
 @media (hover:hover){.cb:hover:not(:disabled){transform:translateY(-3px)}}
 .cb:active:not(:disabled){transform:translateY(3px)}
 .cb.off{background:var(--bad);color:var(--ink)}
@@ -121,8 +122,50 @@ button.chip{cursor:pointer;margin-left:auto}
 .dev label{font-family:var(--px);font-size:9px;color:var(--mute);text-transform:uppercase}
 .sel{width:100%;height:46px;background:var(--shadow);color:var(--ink);border:0;border-radius:0;padding:0 12px;font:20px var(--vt);box-shadow:inset 4px 4px 0 rgba(0,0,0,.4),var(--notch);appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--gold) 50%),linear-gradient(135deg,var(--gold) 50%,transparent 50%);background-position:calc(100% - 18px) 20px,calc(100% - 12px) 20px;background-size:6px 6px;background-repeat:no-repeat;text-overflow:ellipsis}
 .sel:disabled{opacity:.5}
-#devModal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(7,8,32,.7);padding:16px}
-#devModal .panel{width:min(520px,100%);animation:popin .2s steps(3)}
+.modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(7,8,32,.7);padding:16px}
+.modal .panel{width:min(520px,100%);animation:popin .2s steps(3)}
+
+/* status badges on tiles */
+.tile .hand{position:absolute;left:8px;top:8px;width:34px;height:34px;background:var(--gold);color:var(--shadow);display:grid;place-items:center;box-shadow:0 0 0 3px var(--shadow);animation:bob 1s steps(2) infinite}
+.tile .hand .ico{width:22px;height:22px}
+.tile .fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.floater{position:absolute;bottom:10%;width:44px;height:44px;animation:floatup 2.2s steps(11) forwards;filter:drop-shadow(3px 3px 0 var(--shadow))}
+.floater .ico{width:44px;height:44px}
+@keyframes floatup{0%{transform:translateY(0) scale(.6);opacity:0}10%{transform:translateY(-10px) scale(1.1);opacity:1}80%{opacity:1}100%{transform:translateY(-180px) scale(1);opacity:0}}
+
+/* chat */
+#chat{position:fixed;right:16px;top:64px;bottom:104px;width:340px;z-index:3;display:flex;flex-direction:column;gap:10px;padding:16px 14px 14px}
+#call.chat-open .stage{padding-right:372px}
+.chat-head{display:flex;align-items:center;justify-content:space-between}
+.chat-head h2{margin:0}
+.x{width:36px;height:36px;font:24px var(--vt);background:var(--shadow);color:var(--ink);box-shadow:var(--notch)}
+#msgs{flex:1;overflow-y:auto;background:var(--shadow);box-shadow:inset 4px 4px 0 rgba(0,0,0,.4),var(--notch);padding:10px 12px;display:flex;flex-direction:column;gap:10px;margin:4px}
+.msg{line-height:1.15;overflow-wrap:anywhere}
+.msg b{display:block;font:400 9px/1.6 var(--px);color:var(--green);margin-bottom:2px}
+.msg.me b{color:var(--blue)}
+.msg.sys{color:var(--mute);font-size:18px}
+.msg a{color:var(--gold)}
+.empty{color:var(--mute);margin:auto;text-align:center;font-size:19px}
+.chat-form{display:flex;gap:12px;margin:4px}
+.chat-form .input{height:46px;font-size:21px}
+.badge{position:absolute;top:-8px;right:-8px;min-width:22px;height:22px;padding:0 4px;background:var(--gold);color:var(--shadow);font:9px/22px var(--px);box-shadow:0 0 0 3px var(--shadow)}
+
+/* popovers above the bar */
+.pop{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:4;display:flex;flex-direction:column;gap:12px;padding:16px;animation:popin .15s steps(2);min-width:260px}
+.reacts{display:flex;gap:10px;justify-content:center}
+.rb{width:52px;height:52px;background:var(--shadow);display:grid;place-items:center;box-shadow:var(--notch)}
+.rb .ico{width:32px;height:32px}
+@media (hover:hover){.rb:hover{transform:translateY(-3px)}}
+.mi{font:21px var(--vt);text-align:left;padding:10px 12px;background:var(--shadow);color:var(--ink);box-shadow:var(--notch);min-height:44px}
+@media (hover:hover){.mi:hover{color:var(--gold)}}
+#handBtn.on{background:var(--gold)}
+.chip.rec{background:var(--bad);animation:blink 1s steps(2) infinite}
+#lockChip{background:var(--gold);color:var(--shadow)}
+@media (max-width:760px){
+  #chat{left:8px;right:8px;top:auto;bottom:84px;width:auto;height:min(60vh,460px)}
+  #call.chat-open .stage{padding-right:10px}
+  .pop{bottom:84px;max-width:calc(100% - 20px)}
+}
 #devModal .devs{margin-top:4px}
 #devModal .row{justify-content:flex-end;margin-top:22px}
 @media (max-width:480px){.dev{grid-template-columns:minmax(0,1fr);gap:6px}}
@@ -140,10 +183,10 @@ button.chip{cursor:pointer;margin-left:auto}
   #grid{gap:12px;max-width:none}
   #grid:not(.strip){align-content:stretch;grid-auto-rows:1fr}
   .tile{aspect-ratio:auto}
-  .bar{gap:10px;padding:10px;bottom:12px}
-  .cb{width:46px;height:46px}
-  .cb .ico{width:24px;height:24px}
-  .cb.leave{width:56px}
+  .bar{gap:7px;padding:10px 6px;bottom:12px}
+  .cb{width:42px;height:42px}
+  .cb .ico{width:22px;height:22px}
+  .cb.leave{width:50px}
   .hide-sm{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -178,6 +221,11 @@ button.chip{cursor:pointer;margin-left:auto}
       <div class="joining" id="joining" hidden>Joining room <b id="joinCode"></b></div>
       <label class="f" for="name">Player name</label>
       <input class="input" id="name" maxlength="40" placeholder="e.g. Vano" autocomplete="nickname">
+      <div id="passArea">
+        <div style="height:16px"></div>
+        <label class="f" for="newPass">Passcode for a new meeting (optional)</label>
+        <input class="input" id="newPass" maxlength="40" placeholder="leave empty for an open room" autocomplete="off">
+      </div>
       <div style="height:22px"></div>
       <div class="row" id="startRow">
         <button class="btn primary big" id="startBtn">▶ New meeting</button>
@@ -193,7 +241,7 @@ button.chip{cursor:pointer;margin-left:auto}
           <button class="btn blue" id="codeBtn" type="submit">Join</button>
         </form>
       </div>
-      <p class="note">Best for up to 6 players. Screen sharing works on computers.</p>
+      <p class="note">Best for up to 6 players. Screen sharing and recording work best on computers.</p>
     </div>
   </div>
 </section>
@@ -203,23 +251,60 @@ button.chip{cursor:pointer;margin-left:auto}
     <span class="mini">TAT<span>AP</span></span>
     <span class="chip"><span class="dot" id="netDot"></span><span id="roomLbl"></span></span>
     <span class="chip hide-sm" id="countLbl">1 PLAYER</span>
+    <span class="chip rec" id="recChip" hidden>● REC</span>
+    <span class="chip" id="lockChip" hidden>LOCKED</span>
     <button class="chip" id="sfxBtn">SFX ON</button>
   </div>
   <div class="stage">
     <div id="spot"></div>
     <div id="grid"></div>
   </div>
+  <aside id="chat" class="panel" hidden aria-label="Chat">
+    <div class="chat-head"><h2>CHAT</h2><button class="x" id="chatClose" aria-label="Close chat">×</button></div>
+    <div id="msgs" aria-live="polite"><p class="empty" id="msgEmpty">No messages yet. Say hi!</p></div>
+    <form id="chatForm" class="chat-form">
+      <input class="input" id="chatIn" maxlength="500" placeholder="Type a message…" autocomplete="off">
+      <button class="btn primary" type="submit">Send</button>
+    </form>
+  </aside>
+  <div class="pop panel" id="reactPop" hidden role="menu" aria-label="Reactions">
+    <div class="reacts" id="reactBtns"></div>
+    <button class="btn" id="handBtn" role="menuitem">✋ Raise hand</button>
+  </div>
+  <div class="pop panel" id="morePop" hidden role="menu" aria-label="More options">
+    <button class="mi" id="miInvite" role="menuitem">Copy invite link</button>
+    <button class="mi" id="miSettings" role="menuitem">Camera, mic &amp; speaker</button>
+    <button class="mi" id="miRec" role="menuitem">Start recording</button>
+    <button class="mi" id="miLock" role="menuitem" hidden>Lock room</button>
+  </div>
   <div class="bar" role="toolbar" aria-label="Call controls">
     <button class="cb" id="micBtn"></button>
     <button class="cb" id="camBtn"></button>
     <button class="cb" id="shareBtn"></button>
-    <button class="cb" id="inviteBtn"></button>
-    <button class="cb" id="setBtn"></button>
+    <button class="cb" id="flipBtn" hidden></button>
+    <button class="cb" id="reactBtn"></button>
+    <button class="cb" id="chatBtn"><span class="badge" id="unread" hidden></span></button>
+    <button class="cb" id="moreBtn"></button>
     <button class="cb leave" id="leaveBtn"></button>
   </div>
 </section>
 
-<div id="devModal" hidden>
+<div id="gate" class="modal" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <h2 id="gateTitle">LOCKED ROOM</h2>
+    <p class="sub" id="gateMsg"></p>
+    <form id="gateForm">
+      <label class="f" for="gatePass" id="gatePassLbl">Passcode</label>
+      <input class="input" id="gatePass" maxlength="40" autocomplete="off">
+      <div class="row" style="margin-top:22px;justify-content:flex-end">
+        <button class="btn" type="button" id="gateBack">Back</button>
+        <button class="btn primary" type="submit" id="gateGo">Join</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="devModal" class="modal" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="devTitle">
     <h2 id="devTitle">SETTINGS</h2>
     <div id="devSlot"></div>
@@ -244,7 +329,15 @@ const GRIDS = {
   mail:  ['............','............','############','##........##','#.#......#.#','#..#....#..#','#...#..#...#','#....##....#','#..........#','############','............','............'],
   phone: ['............','............','............','............','..########..','.##########.','####....####','###......###','###......###','............','............','............'],
   pin:   ['###......###','#..........#','#..........#','............','............','............','............','............','............','#..........#','#..........#','###......###'],
-  gear:  ['.....##.....','.##.####.##.','.##########.','..###..###..','.###....###.','####....####','####....####','.###....###.','..###..###..','.##########.','.##.####.##.','.....##.....']
+  gear:  ['.....##.....','.##.####.##.','.##########.','..###..###..','.###....###.','####....####','####....####','.###....###.','..###..###..','.##########.','.##.####.##.','.....##.....'],
+  chat:  ['............','############','############','##........##','##.######.##','##........##','##.#####..##','##........##','############','############','..###.......','..##........'],
+  more:  ['............','............','............','............','............','##...##...##','##...##...##','............','............','............','............','............'],
+  flip:  ['............','...#........','..##########','.###########','..##########','...#........','........#...','##########..','###########.','##########..','........#...','............'],
+  hand:  ['....#.#.#...','....#.#.#.#.','..#.#.#.#.#.','..#.#.#.#.#.','..#########.','..#########.','#.#########.','##.########.','.##########.','..########..','...######...','...######...'],
+  heart: ['............','.###....###.','#####..#####','############','############','############','.##########.','..########..','...######...','....####....','.....##.....','............'],
+  star:  ['.....##.....','.....##.....','....####....','....####....','############','.##########.','..########..','...######...','...######...','..###..###..','..##....##..','.#........#.'],
+  laugh: ['...######...','..########..','.##########.','###..##..###','###..##..###','############','##........##','###......###','.###....###.','..########..','...######...','............'],
+  thumb: ['.....##.....','....###.....','....###.....','...####.....','########....','##########..','##.#######..','##.########.','##.#######..','##.########.','##.#######..','....######..']
 };
 function svg(rows, slash){
   let r = '';
@@ -253,7 +346,10 @@ function svg(rows, slash){
   return `<svg class="ico" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">${r}</svg>`;
 }
 const ICON = { mic: svg(GRIDS.mic), micOff: svg(GRIDS.mic, true), cam: svg(GRIDS.cam), camOff: svg(GRIDS.cam, true),
-  share: svg(GRIDS.share), link: svg(GRIDS.mail), leave: svg(GRIDS.phone), pin: svg(GRIDS.pin), gear: svg(GRIDS.gear) };
+  share: svg(GRIDS.share), link: svg(GRIDS.mail), leave: svg(GRIDS.phone), pin: svg(GRIDS.pin), gear: svg(GRIDS.gear),
+  chat: svg(GRIDS.chat), more: svg(GRIDS.more), flip: svg(GRIDS.flip), hand: svg(GRIDS.hand), react: svg(GRIDS.laugh) };
+const REACTS = { heart: '#ff4d6d', star: '#ffc23a', laugh: '#4ce05a', thumb: '#45b8ff' };
+const REACT_NAMES = { heart: 'Love', star: 'Star', laugh: 'Haha', thumb: 'Thumbs up' };
 
 // ---------- state ----------
 let camTrack = null, micTrack = null, camOn = true, micOn = true;
@@ -261,9 +357,14 @@ let screenStream = null, avatarTrack = null, avatarCanvas = null, audioTrack = n
 let me = null, hub = null, hubConn = null, room = '', myName = '', leaving = false, retryT = 0, inCall = false;
 let sfxOn = true;
 try { sfxOn = localStorage.getItem('tatap-sfx') !== 'off'; } catch(e){}
-const peers = new Map();     // peerId -> {call, name, tile}
+const peers = new Map();     // peerId -> {call, name, tile, stream}
 const members = new Map();   // only used when this browser is the room's directory
 const meters = new Map();
+const dcs = new Map();       // peerId -> data connection (chat, reactions, status)
+const peerState = new Map(); // peerId -> last status they sent
+let isHost = false, roomPass = '', joinPass = '', roomLocked = false, waitingGate = false;
+let hand = false, recording = false, autoPinId = null, unread = 0, chatOpen = false, lastState = '';
+let facing = 'user', camCount = 0;
 
 const toastEl = $('#toast'); let toastT;
 function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2600); }
@@ -338,10 +439,12 @@ async function listDevices(){
     sel.disabled = false;
     if (current && devs.some(d => d.deviceId === current)) sel.value = current;
   };
+  camCount = list.filter(d => d.kind === 'videoinput').length;
   fill(camSel, 'videoinput', trackId(camTrack), 'No camera found');
   fill(micSel, 'audioinput', trackId(micTrack), 'No mic found');
   $('#spkRow').hidden = !canSink;
   if (canSink) fill(spkSel, 'audiooutput', sinkId || 'default', 'System default');
+  refreshButtons();
 }
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listDevices);
 
@@ -354,17 +457,39 @@ function sendersOf(kind){
   }
   return out;
 }
-async function switchCam(id){
-  let s; try { s = await navigator.mediaDevices.getUserMedia({video: {...VIDEO_C(), deviceId: {exact: id}}}); }
-  catch(e){ toast('Couldn’t open that camera'); listDevices(); return; }
+function setCamTrack(t){
   const old = camTrack, had = !!camTrack;
-  camTrack = s.getVideoTracks()[0];
+  camTrack = t;
   if (!had) camOn = true;
   camTrack.enabled = camOn;
   $('#pvMsg').hidden = true;
-  if (old) old.stop();
+  if (old && old !== t) old.stop();
+  refreshVideo(); refreshButtons(); listDevices();
+}
+function isFront(t){ try { return t.getSettings().facingMode !== 'environment'; } catch(e){ return true; } }
+async function switchCam(id){
+  let s; try { s = await navigator.mediaDevices.getUserMedia({video: {...VIDEO_C(), deviceId: {exact: id}}}); }
+  catch(e){ toast('Couldn’t open that camera'); listDevices(); return; }
   store.set('tatap-cam', id);
-  refreshVideo(); refreshButtons(); toast('Camera switched');
+  setCamTrack(s.getVideoTracks()[0]); toast('Camera switched');
+}
+// Phones can usually open only one camera at a time, so stop the current one first.
+async function flipCam(){
+  const prevId = trackId(camTrack), next = facing === 'environment' ? 'user' : 'environment';
+  if (camTrack) camTrack.stop();
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({video: {...VIDEO_C(), facingMode: {exact: next}}});
+    facing = next; setCamTrack(s.getVideoTracks()[0]); SFX.tap(); return;
+  } catch(e){}
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const i = cams.findIndex(d => d.deviceId === prevId), nx = cams[(i + 1) % cams.length];
+    const s = await navigator.mediaDevices.getUserMedia({video: {...VIDEO_C(), deviceId: {exact: nx.deviceId}}});
+    const t = s.getVideoTracks()[0]; facing = isFront(t) ? 'user' : 'environment'; setCamTrack(t); SFX.tap();
+  } catch(e){
+    toast('Couldn’t switch camera');
+    try { const s = await navigator.mediaDevices.getUserMedia({video: VIDEO_C(prevId)}); setCamTrack(s.getVideoTracks()[0]); } catch(_){}
+  }
 }
 async function switchMic(id){
   let s; try { s = await navigator.mediaDevices.getUserMedia({audio: {...AUDIO_C(), deviceId: {exact: id}}}); }
@@ -377,6 +502,7 @@ async function switchMic(id){
     audioTrack = micTrack;
     for (const sd of sendersOf('audio')) sd.replaceTrack(micTrack).catch(() => {});
     const self = $('#self'); if (self) meter(new MediaStream([micTrack]), self);
+    if (recording) recAddAudio('self', new MediaStream([micTrack]), true);
   }
   if (old) old.stop();
   store.set('tatap-mic', id);
@@ -421,7 +547,7 @@ function outStream(){ return new MediaStream([audioTrack, outVideo()].filter(Boo
 function selfVideoStream(){ return new MediaStream([outVideo()].filter(Boolean)); }
 
 function refreshVideo(){
-  const pv = $('#pv'), mirror = !screenStream && camOn && !!camTrack;
+  const pv = $('#pv'), mirror = !screenStream && camOn && !!camTrack && isFront(camTrack);
   pv.srcObject = selfVideoStream(); pv.classList.toggle('mirror', mirror);
   const sv = document.querySelector('#self video');
   if (sv){ sv.srcObject = selfVideoStream(); sv.classList.toggle('mirror', mirror); }
@@ -458,27 +584,48 @@ function refreshButtons(){
   const sb = $('#shareBtn'); sb.innerHTML = ICON.share; sb.classList.toggle('active', !!screenStream);
   sb.hidden = !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
   sb.setAttribute('aria-label', screenStream ? 'Stop sharing' : 'Share screen'); sb.title = sb.getAttribute('aria-label');
-  $('#inviteBtn').innerHTML = ICON.link; $('#inviteBtn').title = 'Copy invite link'; $('#inviteBtn').setAttribute('aria-label', 'Copy invite link');
-  $('#setBtn').innerHTML = ICON.gear; $('#setBtn').title = 'Camera, mic and speaker'; $('#setBtn').setAttribute('aria-label', 'Camera, mic and speaker settings');
-  $('#leaveBtn').innerHTML = ICON.leave; $('#leaveBtn').title = 'Leave meeting'; $('#leaveBtn').setAttribute('aria-label', 'Leave meeting');
+  const lbl = (el, icon, text) => { el.querySelector('svg') ? el.querySelector('svg').outerHTML = icon : el.insertAdjacentHTML('afterbegin', icon); el.title = text; el.setAttribute('aria-label', text); };
+  lbl($('#flipBtn'), ICON.flip, 'Flip camera');
+  $('#flipBtn').hidden = !(matchMedia('(pointer: coarse)').matches && camCount > 1);
+  lbl($('#reactBtn'), ICON.react, 'Reactions and raise hand');
+  lbl($('#chatBtn'), ICON.chat, 'Chat');
+  lbl($('#moreBtn'), ICON.more, 'More options');
+  lbl($('#leaveBtn'), ICON.leave, 'Leave meeting');
+  $('#reactBtn').classList.toggle('active', hand);
+  $('#chatBtn').classList.toggle('active', chatOpen);
   $('#sfxBtn').textContent = sfxOn ? 'SFX ON' : 'SFX OFF';
-  const selfMute = document.querySelector('#self .muted'); if (selfMute) selfMute.hidden = micOn;
+  const self = $('#self');
+  if (self){ self.querySelector('.muted').hidden = micOn; self.querySelector('.hand').hidden = !hand; }
+  $('#handBtn').textContent = hand ? '✋ Lower hand' : '✋ Raise hand';
+  $('#handBtn').classList.toggle('on', hand);
+  $('#miRec').textContent = recording ? 'Stop recording (saves the file)' : 'Start recording';
+  $('#miRec').hidden = !window.MediaRecorder;
+  $('#miLock').hidden = !isHost;
+  $('#miLock').textContent = roomLocked ? 'Unlock room' : 'Lock room (no new people)';
+  updateChips();
+  sendState();
+}
+function updateChips(){
+  const anyRec = recording || [...peers.keys()].some(id => (peerState.get(id) || {}).rec);
+  $('#recChip').hidden = !anyRec;
+  $('#lockChip').hidden = !roomLocked;
 }
 
 // ---------- tiles ----------
 function makeTile(id, name, isSelf){
   const t = document.createElement('div'); t.className = 'tile'; if (isSelf) t.id = 'self';
-  t.innerHTML = `<video autoplay playsinline${isSelf ? ' muted' : ''}></video><div class="wait">CONNECTING…</div><span class="tag"></span><span class="muted" hidden>${ICON.micOff}</span><button class="pinb" aria-label="Spotlight" title="Spotlight">${ICON.pin}</button>`;
+  t.innerHTML = `<video autoplay playsinline${isSelf ? ' muted' : ''}></video><div class="wait">CONNECTING…</div><div class="fx"></div><span class="tag"></span><span class="hand" hidden title="Hand raised">${ICON.hand}</span><span class="muted" hidden title="Muted">${ICON.micOff}</span><button class="pinb" aria-label="Spotlight" title="Spotlight">${ICON.pin}</button>`;
   t.querySelector('.tag').textContent = isSelf ? safeName(myName) + ' (you)' : safeName(name);
   if (isSelf) t.querySelector('.wait').remove();
   t.querySelector('.pinb').onclick = () => togglePin(t);
   $('#grid').append(t); layout(); return t;
 }
-function togglePin(t){
+function togglePin(t, auto){
   const spot = $('#spot'), grid = $('#grid'), cur = spot.firstElementChild;
   if (cur){ cur.classList.remove('pin'); grid.prepend(cur); }
   if (cur !== t){ t.classList.add('pin'); spot.append(t); }
-  SFX.tap(); layout();
+  if (!auto){ autoPinId = null; SFX.tap(); }
+  layout();
 }
 function layout(){
   const grid = $('#grid'), pinned = !!$('#spot').firstElementChild;
@@ -506,13 +653,20 @@ setInterval(() => {
 // ---------- calls (full mesh) ----------
 function attach(call, name){
   const id = call.peer, tile = makeTile(id, name, false), v = tile.querySelector('video');
-  peers.set(id, {call, name: safeName(name), tile});
+  peers.set(id, {call, name: safeName(name), tile, stream: null});
   applySink(v);
-  call.on('stream', s => { v.srcObject = s; v.play().catch(() => {}); const w = tile.querySelector('.wait'); if (w) w.remove(); meter(s, tile); });
+  call.on('stream', s => {
+    v.srcObject = s; v.play().catch(() => {});
+    const p = peers.get(id); if (p && p.call === call) p.stream = s;
+    const w = tile.querySelector('.wait'); if (w) w.remove();
+    meter(s, tile);
+    if (recording) recAddAudio(id, s);
+  });
   const drop = () => { const p = peers.get(id); if (p && p.call === call) removePeer(id); };
   call.on('close', drop); call.on('error', drop);
   watchPc(call, drop);
-  layout();
+  applyState(id);
+  layout(); updateChips();
 }
 function watchPc(call, drop){
   const pc = call.peerConnection; if (!pc) return;
@@ -526,16 +680,23 @@ function watchPc(call, drop){
 }
 function removePeer(id){
   const p = peers.get(id); if (!p) return;
-  peers.delete(id); members.delete(id);
+  const st = peerState.get(id) || {};
+  peers.delete(id); members.delete(id); peerState.delete(id);
   try { p.call.close(); } catch(e){}
+  const dc = dcs.get(id); if (dc){ dcs.delete(id); try { dc.close(); } catch(e){} }
+  recRemoveAudio(id);
+  if (autoPinId === id) autoPinId = null;
   if (p.tile.classList.contains('pin')) $('#grid').append(p.tile);
   p.tile.remove(); layout();
-  if (!leaving){ toast(p.name + ' left'); SFX.leave(); }
+  if (st.host && roomLocked){ roomLocked = false; if (!leaving) addSys('The host left, so the room is unlocked.'); }
+  updateChips();
+  if (!leaving){ toast(p.name + ' left'); SFX.leave(); addSys(p.name + ' left'); }
 }
 function callPeer(id, name){
   if (leaving || peers.has(id) || id === me.id) return;
   const c = me.call(id, outStream(), {metadata: {name: myName}});
   if (c) attach(c, name);
+  if (!dcs.has(id)) setupDc(me.connect(id, {reliable: true}));
 }
 function onIncoming(c){
   if (leaving){ c.close(); return; }
@@ -548,16 +709,244 @@ function onIncoming(c){
   }
   c.answer(outStream());
   attach(c, name);
-  toast(name + ' joined'); SFX.join();
+  toast(name + ' joined'); SFX.join(); addSys(name + ' joined');
 }
+
+// ---------- data link: status, chat, reactions ----------
+function setupDc(conn){
+  if (!conn) return;
+  conn.on('open', () => {
+    if (leaving){ conn.close(); return; }
+    const old = dcs.get(conn.peer);
+    dcs.set(conn.peer, conn);
+    if (old && old !== conn) try { old.close(); } catch(e){}
+    conn.send(myState());
+  });
+  conn.on('data', d => onData(conn.peer, d));
+  conn.on('close', () => { if (dcs.get(conn.peer) === conn) dcs.delete(conn.peer); });
+  conn.on('error', () => {});
+}
+function broadcast(msg){ for (const c of dcs.values()) if (c.open) try { c.send(msg); } catch(e){} }
+function myState(){ return {t: 'state', name: myName, mic: micOn, cam: camOn && !!camTrack, screen: !!screenStream, hand, host: isHost, lock: isHost ? roomLocked : undefined, rec: recording}; }
+function sendState(){
+  if (!inCall) return;
+  const s = myState(), j = JSON.stringify(s);
+  if (j === lastState) return;
+  lastState = j; broadcast(s);
+}
+function peerName(id){ const p = peers.get(id); return p ? p.name : safeName((peerState.get(id) || {}).name); }
+function onData(id, d){
+  if (!d || typeof d !== 'object' || leaving) return;
+  if (d.t === 'state'){
+    const prev = peerState.get(id) || {};
+    const s = {name: safeName(d.name), mic: d.mic !== false, cam: !!d.cam, screen: !!d.screen, hand: !!d.hand, host: !!d.host, lock: d.lock === true, rec: !!d.rec};
+    peerState.set(id, s);
+    if (s.hand && !prev.hand){ toast(s.name + ' raised a hand'); blip([[784,.07],[1047,.12]]); addSys(s.name + ' raised a hand'); }
+    if (s.rec !== !!prev.rec && (s.rec || prev.name)) addSys(s.name + (s.rec ? ' started recording' : ' stopped recording'));
+    if (s.rec && !prev.rec) toast(s.name + ' is recording this meeting');
+    if (s.host && 'lock' in prev && s.lock !== prev.lock) addSys('The host ' + (s.lock ? 'locked' : 'unlocked') + ' the room');
+    if (s.host) roomLocked = s.lock;
+    applyState(id); updateChips();
+    return;
+  }
+  if (d.t === 'chat' && typeof d.text === 'string' && d.text.trim()){ addMsg(peerName(id), d.text.slice(0, 500), false); return; }
+  if (d.t === 'react' && Object.prototype.hasOwnProperty.call(REACTS, d.e)){ const p = peers.get(id); if (p) floatReact(p.tile, d.e); return; }
+}
+function applyState(id){
+  const s = peerState.get(id), p = peers.get(id); if (!s || !p) return;
+  const t = p.tile;
+  t.querySelector('.muted').hidden = s.mic;
+  t.querySelector('.hand').hidden = !s.hand;
+  if (s.name && s.name !== p.name){ p.name = s.name; t.querySelector('.tag').textContent = s.name; }
+  // A shared screen opens large for everyone, unless they already picked someone to spotlight.
+  if (s.screen && !$('#spot').firstElementChild){ togglePin(t, true); autoPinId = id; }
+  if (!s.screen && autoPinId === id && t.classList.contains('pin')){ togglePin(t, true); autoPinId = null; }
+}
+
+// ---------- chat ----------
+function linkify(el, text){
+  const re = /https?:\/\/[^\s<>"']+/g; let i = 0, m;
+  while ((m = re.exec(text))){
+    el.append(text.slice(i, m.index));
+    const a = document.createElement('a'); a.href = m[0]; a.textContent = m[0]; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    el.append(a); i = m.index + m[0].length;
+  }
+  el.append(text.slice(i));
+}
+function pushMsg(node){
+  const box = $('#msgs'), e = $('#msgEmpty'); if (e) e.remove();
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  box.append(node); if (atEnd) box.scrollTop = box.scrollHeight;
+}
+function addMsg(name, text, mine){
+  const m = document.createElement('div'); m.className = 'msg' + (mine ? ' me' : '');
+  const b = document.createElement('b'); b.textContent = mine ? 'You' : name; m.append(b);
+  linkify(m, text); pushMsg(m);
+  if (mine) $('#msgs').scrollTop = $('#msgs').scrollHeight;
+  if (!mine && !chatOpen){ unread++; updUnread(); toast(name + ': ' + (text.length > 60 ? text.slice(0, 60) + '…' : text)); blip([[660,.05],[880,.06]]); }
+}
+function addSys(text){ const m = document.createElement('div'); m.className = 'msg sys'; m.textContent = '» ' + text; pushMsg(m); }
+function updUnread(){ const u = $('#unread'); u.hidden = !unread; u.textContent = unread > 9 ? '9+' : String(unread); }
+function setChat(open){
+  chatOpen = open; $('#chat').hidden = !open; $('#call').classList.toggle('chat-open', open);
+  if (open){ unread = 0; updUnread(); closePops(); $('#msgs').scrollTop = $('#msgs').scrollHeight; if (!matchMedia('(pointer: coarse)').matches) $('#chatIn').focus(); }
+  refreshButtons(); layout();
+}
+function sendChat(e){
+  e.preventDefault();
+  const inp = $('#chatIn'), text = inp.value.trim().slice(0, 500); if (!text) return;
+  broadcast({t: 'chat', text}); addMsg(myName, text, true); inp.value = '';
+}
+
+// ---------- reactions and raise hand ----------
+function floatReact(tile, e){
+  const fx = tile.querySelector('.fx'); if (!fx) return;
+  const s = document.createElement('span'); s.className = 'floater';
+  s.style.left = (8 + Math.random() * 70) + '%'; s.style.color = REACTS[e];
+  s.innerHTML = svg(GRIDS[e]); fx.append(s);
+  setTimeout(() => s.remove(), 2300);
+  blip([[988,.05],[1319,.08]]);
+}
+function sendReact(e){ broadcast({t: 'react', e}); const self = $('#self'); if (self) floatReact(self, e); closePops(); }
+function toggleHand(){ hand = !hand; if (hand) blip([[784,.07],[1047,.12]]); refreshButtons(); closePops(); }
+$('#reactBtns').innerHTML = Object.keys(REACTS).map(k => `<button class="rb" data-e="${k}" role="menuitem" aria-label="${REACT_NAMES[k]}" title="${REACT_NAMES[k]}" style="color:${REACTS[k]}">${svg(GRIDS[k])}</button>`).join('');
+$('#reactBtns').addEventListener('click', ev => { const b = ev.target.closest('.rb'); if (b) sendReact(b.dataset.e); });
+
+// ---------- popovers ----------
+function closePops(){ $('#reactPop').hidden = true; $('#morePop').hidden = true; }
+function togglePop(id){ const el = $(id), was = el.hidden; closePops(); el.hidden = !was; if (was) SFX.tap(); }
+document.addEventListener('click', ev => {
+  if (ev.target.closest('.pop, #reactBtn, #moreBtn')) return;
+  closePops();
+});
+
+// ---------- room lock ----------
+function toggleLock(){
+  if (!isHost) return;
+  roomLocked = !roomLocked;
+  addSys(roomLocked ? 'You locked the room. New people can’t join until you unlock it.' : 'You unlocked the room.');
+  toast(roomLocked ? 'Room locked' : 'Room unlocked'); SFX.tap();
+  refreshButtons(); closePops();
+}
+function showGate(r){
+  waitingGate = true;
+  const locked = r === 'locked';
+  $('#gateTitle').textContent = locked ? 'ROOM LOCKED' : 'PASSCODE';
+  $('#gateMsg').textContent = locked ? 'The host locked this room. Ask them to unlock it, then try again.' : r === 'wrong' ? 'That passcode didn’t work. Try again.' : 'This room needs a passcode to join.';
+  $('#gatePass').hidden = $('#gatePassLbl').hidden = locked;
+  $('#gateGo').textContent = locked ? 'Try again' : 'Join';
+  $('#gate').hidden = false;
+  if (!locked){ $('#gatePass').value = ''; $('#gatePass').focus(); }
+}
+function gateSubmit(e){
+  e.preventDefault();
+  if (!$('#gatePass').hidden) joinPass = $('#gatePass').value;
+  $('#gate').hidden = true;
+  if (hubConn && hubConn.open) hubConn.send({t: 'hello', id: me.id, name: myName, pass: joinPass});
+  else { waitingGate = false; retry(100); }
+}
+
+// ---------- recording (everything stays on this computer) ----------
+let rec = null, recChunks = [], recTimer = 0, recDest = null, recCanvas = null, recStart = 0;
+const recSources = new Map();
+function recAddAudio(key, stream, replace){
+  if (!recDest || !stream || !stream.getAudioTracks().length) return;
+  if (recSources.has(key)){ if (!replace) return; recRemoveAudio(key); }
+  try { const src = ac.createMediaStreamSource(stream); src.connect(recDest); recSources.set(key, src); } catch(e){}
+}
+function recRemoveAudio(key){ const s = recSources.get(key); if (s){ try { s.disconnect(); } catch(e){} recSources.delete(key); } }
+function drawVideo(x, v, dx, dy, dw, dh, contain, mirror){
+  x.fillStyle = '#203278'; x.fillRect(dx, dy, dw, dh);
+  const vw = v.videoWidth, vh = v.videoHeight;
+  if (!vw || !vh) return;
+  const sc = contain ? Math.min(dw / vw, dh / vh) : Math.max(dw / vw, dh / vh);
+  const w = vw * sc, h = vh * sc;
+  x.save(); x.beginPath(); x.rect(dx, dy, dw, dh); x.clip();
+  if (mirror){ x.translate(dx + dw, 0); x.scale(-1, 1); x.drawImage(v, (dw - w) / 2, dy + (dh - h) / 2, w, h); }
+  else x.drawImage(v, dx + (dw - w) / 2, dy + (dh - h) / 2, w, h);
+  x.restore();
+}
+function drawLabel(x, text, dx, dy){
+  x.font = '22px VT323, monospace'; x.textBaseline = 'top';
+  const w = x.measureText(text).width + 16;
+  x.fillStyle = '#070820'; x.fillRect(dx, dy, w, 28);
+  x.fillStyle = '#fff7e0'; x.fillText(text, dx + 8, dy + 3);
+}
+function drawRec(){
+  const x = recCanvas.getContext('2d'), W = 1280, H = 720;
+  x.fillStyle = '#0e1033'; x.fillRect(0, 0, W, H);
+  const pinned = $('#spot .tile'), others = [...document.querySelectorAll('#grid .tile')];
+  const put = (t, dx, dy, dw, dh, contain) => {
+    const v = t.querySelector('video');
+    drawVideo(x, v, dx, dy, dw, dh, contain, v.classList.contains('mirror'));
+    drawLabel(x, t.querySelector('.tag').textContent, dx + 8, dy + dh - 36);
+  };
+  if (pinned){
+    put(pinned, 0, 0, W, others.length ? 560 : H, true);
+    const n = others.length, w = n ? Math.min(260, (W - 10 * (n + 1)) / n) : 0, h = w * 9 / 16;
+    others.forEach((t, i) => put(t, 10 + i * (w + 10), 570 + (140 - h) / 2, w, h));
+  } else {
+    const n = others.length || 1, cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+    const cw = (W - 10 * (cols + 1)) / cols, ch = (H - 10 * (rows + 1)) / rows;
+    others.forEach((t, i) => put(t, 10 + (i % cols) * (cw + 10), 10 + Math.floor(i / cols) * (ch + 10), cw, ch));
+  }
+  const secs = Math.floor((Date.now() - recStart) / 1000);
+  drawLabel(x, '● REC ' + String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0') + '  TATAP', W - 210, 12);
+}
+function startRec(){
+  if (!window.MediaRecorder){ toast('Recording isn’t supported in this browser'); return; }
+  try { ac = ac || new AudioContext(); ac.resume(); } catch(e){}
+  recCanvas = document.createElement('canvas'); recCanvas.width = 1280; recCanvas.height = 720;
+  recDest = ac.createMediaStreamDestination();
+  if (audioTrack) recAddAudio('self', new MediaStream([audioTrack]));
+  for (const [id, p] of peers) if (p.stream) recAddAudio(id, p.stream);
+  recStart = Date.now(); drawRec();
+  recTimer = setInterval(drawRec, 40);
+  const stream = new MediaStream([...recCanvas.captureStream(25).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
+  const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+  try { rec = new MediaRecorder(stream, mime ? {mimeType: mime, videoBitsPerSecond: 2500000} : undefined); }
+  catch(e){ toast('Couldn’t start recording'); stopRecCleanup(); return; }
+  recChunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+  rec.onstop = saveRec;
+  rec.start(1000);
+  recording = true; SFX.join(); toast('Recording started. Everyone can see the REC sign.');
+  addSys('You started recording');
+  refreshButtons();
+}
+function stopRecCleanup(){
+  clearInterval(recTimer); recTimer = 0;
+  for (const k of [...recSources.keys()]) recRemoveAudio(k);
+  recDest = null; recording = false;
+}
+function stopRec(){
+  if (!rec) return;
+  const r = rec; rec = null;
+  try { r.stop(); } catch(e){ saveRec.call(r); }
+  stopRecCleanup(); addSys('You stopped recording'); refreshButtons();
+}
+function saveRec(){
+  if (!recChunks.length){ toast('Recording was empty'); return; }
+  const type = (this && this.mimeType) || recChunks[0].type || 'video/webm';
+  const blob = new Blob(recChunks, {type}); recChunks = [];
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `tatap-${room || 'meeting'}-${stamp}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
+  document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 10000);
+  toast('Recording saved to your downloads');
+}
+function toggleRec(){ closePops(); if (recording) stopRec(); else startRec(); }
 
 // ---------- room directory ----------
 // The first browser in a room also claims the id "tatap-v1-<room>" and keeps the member list.
 // Newcomers ask it who is here, then call each person. If it leaves, someone else takes over.
+// It also turns people away when the host has locked the room or the passcode is wrong.
 function hubId(){ return PREFIX + room; }
-function retry(ms){ clearTimeout(retryT); retryT = setTimeout(() => { if (!leaving && !hub && !(hubConn && hubConn.open)) claimHub(); }, ms); }
+function retry(ms){ clearTimeout(retryT); retryT = setTimeout(() => { if (!leaving && !waitingGate && !hub && !(hubConn && hubConn.open)) claimHub(); }, ms); }
 function claimHub(){
-  if (leaving || hub) return;
+  if (leaving || hub || waitingGate) return;
   const h = new Peer(hubId(), PEER_OPTS); let ok = false;
   h.on('open', () => {
     ok = true; hub = h; members.clear(); members.set(me.id, myName);
@@ -567,8 +956,13 @@ function claimHub(){
   h.on('connection', conn => {
     conn.on('data', d => {
       if (!d || d.t !== 'hello' || typeof d.id !== 'string') return;
+      const known = peers.has(d.id) || d.id === me.id;
+      if (!known){
+        if (roomLocked){ conn.send({t: 'denied', r: 'locked'}); return; }
+        if (roomPass && d.pass !== roomPass){ conn.send({t: 'denied', r: d.pass ? 'wrong' : 'pass'}); return; }
+      }
       conn._mid = d.id; members.set(d.id, safeName(d.name));
-      conn.send({t: 'peers', list: [...members].filter(([id]) => id !== d.id)});
+      conn.send({t: 'peers', list: [...members].filter(([id]) => id !== d.id), hasPass: !!roomPass});
     });
     conn.on('close', () => { if (conn._mid && !peers.has(conn._mid)) members.delete(conn._mid); });
   });
@@ -583,9 +977,13 @@ function joinHub(){
   if (leaving) return;
   const c = me.connect(hubId(), {reliable: true}); hubConn = c;
   const giveUp = setTimeout(() => { if (hubConn === c && !c.open){ try { c.close(); } catch(e){} hubConn = null; retry(300 + Math.random() * 1200); } }, 9000);
-  c.on('open', () => { clearTimeout(giveUp); c.send({t: 'hello', id: me.id, name: myName}); setNet(true); });
+  c.on('open', () => { clearTimeout(giveUp); c.send({t: 'hello', id: me.id, name: myName, pass: joinPass}); setNet(true); });
   c.on('data', d => {
-    if (!d || d.t !== 'peers' || !Array.isArray(d.list)) return;
+    if (!d) return;
+    if (d.t === 'denied'){ showGate(d.r); return; }
+    if (d.t !== 'peers' || !Array.isArray(d.list)) return;
+    if (waitingGate){ waitingGate = false; $('#gate').hidden = true; }
+    roomPass = d.hasPass ? joinPass : '';
     for (const item of d.list){ if (Array.isArray(item) && typeof item[0] === 'string') callPeer(item[0], item[1]); }
   });
   c.on('close', () => { clearTimeout(giveUp); if (hubConn === c){ hubConn = null; retry(300 + Math.random() * 1500); } });
@@ -597,6 +995,7 @@ function startPeer(){
   me = new Peer(PEER_OPTS);
   me.on('open', () => claimHub());
   me.on('call', onIncoming);
+  me.on('connection', setupDc);
   me.on('disconnected', () => { setNet(false); if (!leaving) setTimeout(() => { if (!leaving && me && me.disconnected && !me.destroyed) me.reconnect(); }, 1000); });
   me.on('error', e => {
     if (e.type === 'peer-unavailable'){
@@ -608,73 +1007,98 @@ function startPeer(){
 }
 
 // ---------- join / leave ----------
-async function join(code){
+async function join(code, host){
   room = cleanCode(code); if (!room){ toast('That code doesn’t look right'); return; }
   if (!window.Peer){ toast('Couldn’t load the calling library. Check your connection.'); return; }
   myName = safeName($('#name').value);
-  try { localStorage.setItem('tatap-name', myName); } catch(e){}
+  store.set('tatap-name', myName);
   try { ac = ac || new AudioContext(); ac.resume(); } catch(e){}
   audioTrack = micTrack || audioTrack || silentTrack();
+  isHost = !!host; roomPass = host ? $('#newPass').value.trim().slice(0, 40) : ''; joinPass = roomPass;
+  roomLocked = false; hand = false; waitingGate = false; lastState = ''; unread = 0; autoPinId = null;
   leaving = false; inCall = true;
   if (location.hash.slice(1) !== room) history.replaceState(null, '', '#' + room);
   $('#lobby').hidden = true; $('#call').hidden = false; $('#roomLbl').textContent = room.toUpperCase();
   $('#grid').innerHTML = ''; $('#spot').innerHTML = '';
+  $('#msgs').innerHTML = '<p class="empty" id="msgEmpty">No messages yet. Say hi!</p>'; updUnread();
   drawAvatar();
   makeTile('self', myName, true);
   refreshVideo(); refreshButtons();
   if (micTrack) meter(new MediaStream([micTrack]), $('#self'));
+  if (isHost && roomPass) addSys('This room has a passcode. Share it with the people you invite.');
   setNet(false); SFX.join();
   startPeer();
 }
 function leave(){
   if (!inCall) return;
+  stopRec();
   leaving = true; inCall = false; clearTimeout(retryT);
   stopScreen();
   for (const p of peers.values()){ try { p.call.close(); } catch(e){} }
-  peers.clear(); members.clear();
+  for (const c of dcs.values()){ try { c.close(); } catch(e){} }
+  peers.clear(); members.clear(); dcs.clear(); peerState.clear();
   try { hubConn && hubConn.close(); } catch(e){}
   try { hub && hub.destroy(); } catch(e){}
   try { me && me.destroy(); } catch(e){}
   hub = hubConn = me = null;
+  isHost = false; roomLocked = false; waitingGate = false; hand = false;
   $('#grid').innerHTML = ''; $('#spot').innerHTML = '';
-  closeSettings(); document.querySelector('.pv-ctrls').after($('#devs'));
+  closeSettings(); closePops(); setChat(false); $('#gate').hidden = true;
+  document.querySelector('.pv-ctrls').after($('#devs'));
   $('#call').hidden = true; $('#lobby').hidden = false;
-  showLobbyFor(room); refreshVideo();
+  showLobbyFor(room); refreshVideo(); refreshButtons();
   SFX.leave(); toast('You left the meeting');
 }
 addEventListener('pagehide', () => { if (inCall){ try { hub && hub.destroy(); me && me.destroy(); } catch(e){} } });
 
 async function invite(){
+  closePops();
   const url = link();
-  try { await navigator.clipboard.writeText(url); toast('Invite link copied'); SFX.tap(); }
+  try { await navigator.clipboard.writeText(url); toast(roomPass ? 'Link copied. Send the passcode separately.' : 'Invite link copied'); SFX.tap(); }
   catch(e){ toast(url); }
 }
 
 // ---------- lobby wiring ----------
 function showLobbyFor(code){
   const c = cleanCode(code || '');
-  $('#joining').hidden = !c; $('#joinNowRow').hidden = !c; $('#startRow').hidden = !!c; $('#codeArea').hidden = !!c;
+  $('#joining').hidden = !c; $('#joinNowRow').hidden = !c; $('#startRow').hidden = !!c; $('#codeArea').hidden = !!c; $('#passArea').hidden = !!c;
   $('#joinCode').textContent = c.toUpperCase();
   $('#title').textContent = c ? 'READY, PLAYER?' : 'PRESS START';
 }
-try { $('#name').value = localStorage.getItem('tatap-name') || ''; } catch(e){}
+$('#name').value = store.get('tatap-name');
 $('#name').addEventListener('input', drawAvatar);
-$('#startBtn').onclick = () => join(newCode());
-$('#joinNow').onclick = () => join(location.hash.slice(1));
+$('#startBtn').onclick = () => join(newCode(), true);
+$('#joinNow').onclick = () => join(location.hash.slice(1), false);
 $('#cancelJoin').onclick = () => { history.replaceState(null, '', location.pathname); showLobbyFor(''); };
-$('#codeForm').addEventListener('submit', e => { e.preventDefault(); join($('#code').value); });
+$('#codeForm').addEventListener('submit', e => { e.preventDefault(); join($('#code').value, false); });
 $('#pvMic').onclick = () => setMic(!micOn);
 $('#pvCam').onclick = () => setCam(!camOn);
 $('#micBtn').onclick = () => setMic(!micOn);
 $('#camBtn').onclick = () => setCam(!camOn);
 $('#shareBtn').onclick = toggleScreen;
-$('#inviteBtn').onclick = invite;
+$('#flipBtn').onclick = flipCam;
+$('#reactBtn').onclick = () => togglePop('#reactPop');
+$('#handBtn').onclick = toggleHand;
+$('#chatBtn').onclick = () => setChat(!chatOpen);
+$('#chatClose').onclick = () => setChat(false);
+$('#chatForm').addEventListener('submit', sendChat);
+$('#moreBtn').onclick = () => togglePop('#morePop');
+$('#miInvite').onclick = invite;
+$('#miSettings').onclick = () => { closePops(); openSettings(); };
+$('#miRec').onclick = toggleRec;
+$('#miLock').onclick = toggleLock;
 $('#leaveBtn').onclick = leave;
-$('#setBtn').onclick = openSettings;
+$('#gateForm').addEventListener('submit', gateSubmit);
+$('#gateBack').onclick = leave;
 $('#devDone').onclick = closeSettings;
 $('#devModal').addEventListener('click', e => { if (e.target.id === 'devModal') closeSettings(); });
-addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#devModal').hidden) closeSettings(); });
-$('#sfxBtn').onclick = () => { sfxOn = !sfxOn; try { localStorage.setItem('tatap-sfx', sfxOn ? 'on' : 'off'); } catch(e){} refreshButtons(); SFX.tap(); };
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('#devModal').hidden) closeSettings();
+  else if (!$('#reactPop').hidden || !$('#morePop').hidden) closePops();
+  else if (chatOpen) setChat(false);
+});
+$('#sfxBtn').onclick = () => { sfxOn = !sfxOn; store.set('tatap-sfx', sfxOn ? 'on' : 'off'); refreshButtons(); SFX.tap(); };
 addEventListener('hashchange', () => { if (!inCall) showLobbyFor(location.hash.slice(1)); });
 if (document.fonts && document.fonts.load){ document.fonts.load('28px "Press Start 2P"').then(() => avatarCanvas && drawAvatar()).catch(() => {}); }
 
