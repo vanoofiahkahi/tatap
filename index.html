@@ -115,6 +115,18 @@ button.chip{cursor:pointer;margin-left:auto}
 .cb:disabled{opacity:.4;cursor:default}
 .cb .ico{width:28px;height:28px}
 
+/* device pickers */
+.devs{display:grid;gap:12px;margin-top:20px}
+.dev{display:grid;grid-template-columns:6em minmax(0,1fr);align-items:center;gap:10px}
+.dev label{font-family:var(--px);font-size:9px;color:var(--mute);text-transform:uppercase}
+.sel{width:100%;height:46px;background:var(--shadow);color:var(--ink);border:0;border-radius:0;padding:0 12px;font:20px var(--vt);box-shadow:inset 4px 4px 0 rgba(0,0,0,.4),var(--notch);appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--gold) 50%),linear-gradient(135deg,var(--gold) 50%,transparent 50%);background-position:calc(100% - 18px) 20px,calc(100% - 12px) 20px;background-size:6px 6px;background-repeat:no-repeat;text-overflow:ellipsis}
+.sel:disabled{opacity:.5}
+#devModal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(7,8,32,.7);padding:16px}
+#devModal .panel{width:min(520px,100%);animation:popin .2s steps(3)}
+#devModal .devs{margin-top:4px}
+#devModal .row{justify-content:flex-end;margin-top:22px}
+@media (max-width:480px){.dev{grid-template-columns:minmax(0,1fr);gap:6px}}
+
 #toast{position:fixed;left:50%;top:20px;transform:translate(-50%,-30px);opacity:0;z-index:60;font-family:var(--px);font-size:10px;line-height:1.6;color:var(--gold);background:var(--panel);box-shadow:var(--bevel),var(--notch),var(--drop);padding:12px 16px;transition:.2s steps(3);pointer-events:none;max-width:calc(100% - 40px);text-align:center;text-transform:uppercase}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
@@ -129,8 +141,9 @@ button.chip{cursor:pointer;margin-left:auto}
   #grid:not(.strip){align-content:stretch;grid-auto-rows:1fr}
   .tile{aspect-ratio:auto}
   .bar{gap:10px;padding:10px;bottom:12px}
-  .cb{width:50px;height:50px}
-  .cb.leave{width:60px}
+  .cb{width:46px;height:46px}
+  .cb .ico{width:24px;height:24px}
+  .cb.leave{width:56px}
   .hide-sm{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -152,6 +165,11 @@ button.chip{cursor:pointer;margin-left:auto}
       <div class="pv-ctrls">
         <button class="cb" id="pvMic"></button>
         <button class="cb" id="pvCam"></button>
+      </div>
+      <div class="devs" id="devs">
+        <div class="dev"><label for="camSel">Camera</label><select class="sel" id="camSel"></select></div>
+        <div class="dev"><label for="micSel">Mic</label><select class="sel" id="micSel"></select></div>
+        <div class="dev" id="spkRow"><label for="spkSel">Speaker</label><select class="sel" id="spkSel"></select></div>
       </div>
     </div>
     <div class="panel">
@@ -196,9 +214,18 @@ button.chip{cursor:pointer;margin-left:auto}
     <button class="cb" id="camBtn"></button>
     <button class="cb" id="shareBtn"></button>
     <button class="cb" id="inviteBtn"></button>
+    <button class="cb" id="setBtn"></button>
     <button class="cb leave" id="leaveBtn"></button>
   </div>
 </section>
+
+<div id="devModal" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="devTitle">
+    <h2 id="devTitle">SETTINGS</h2>
+    <div id="devSlot"></div>
+    <div class="row"><button class="btn primary" id="devDone">Done</button></div>
+  </div>
+</div>
 
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -216,7 +243,8 @@ const GRIDS = {
   share: ['############','#..........#','#....##....#','#...####...#','#..######..#','#....##....#','#....##....#','#..........#','############','............','....####....','...######...'],
   mail:  ['............','............','############','##........##','#.#......#.#','#..#....#..#','#...#..#...#','#....##....#','#..........#','############','............','............'],
   phone: ['............','............','............','............','..########..','.##########.','####....####','###......###','###......###','............','............','............'],
-  pin:   ['###......###','#..........#','#..........#','............','............','............','............','............','............','#..........#','#..........#','###......###']
+  pin:   ['###......###','#..........#','#..........#','............','............','............','............','............','............','#..........#','#..........#','###......###'],
+  gear:  ['.....##.....','.##.####.##.','.##########.','..###..###..','.###....###.','####....####','####....####','.###....###.','..###..###..','.##########.','.##.####.##.','.....##.....']
 };
 function svg(rows, slash){
   let r = '';
@@ -225,7 +253,7 @@ function svg(rows, slash){
   return `<svg class="ico" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">${r}</svg>`;
 }
 const ICON = { mic: svg(GRIDS.mic), micOff: svg(GRIDS.mic, true), cam: svg(GRIDS.cam), camOff: svg(GRIDS.cam, true),
-  share: svg(GRIDS.share), link: svg(GRIDS.mail), leave: svg(GRIDS.phone), pin: svg(GRIDS.pin) };
+  share: svg(GRIDS.share), link: svg(GRIDS.mail), leave: svg(GRIDS.phone), pin: svg(GRIDS.pin), gear: svg(GRIDS.gear) };
 
 // ---------- state ----------
 let camTrack = null, micTrack = null, camOn = true, micOn = true;
@@ -272,8 +300,13 @@ sizeSky(); addEventListener('resize', sizeSky);
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(() => drawSky(performance.now()), 250);
 
 // ---------- media ----------
+const store = { get(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }, set(k, v){ try { localStorage.setItem(k, v); } catch(e){} } };
+const VIDEO_C = id => ({width:{ideal:1280}, height:{ideal:720}, ...(id ? {deviceId:{ideal:id}} : {})});
+const AUDIO_C = id => ({echoCancellation:true, noiseSuppression:true, ...(id ? {deviceId:{ideal:id}} : {})});
+let sinkId = store.get('tatap-spk');
 async function getDevices(){
-  const tries = [{video:{width:{ideal:1280},height:{ideal:720}},audio:{echoCancellation:true,noiseSuppression:true}}, {audio:true}, {video:true}];
+  const v = VIDEO_C(store.get('tatap-cam')), a = AUDIO_C(store.get('tatap-mic'));
+  const tries = [{video:v, audio:a}, {audio:a}, {video:v}];
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
   for (const c of tries){ try { return await navigator.mediaDevices.getUserMedia(c); } catch(e){} }
   return null;
@@ -287,8 +320,80 @@ async function initMedia(){
   if (!camTrack && window.isSecureContext) msg.textContent = micTrack ? 'NO CAMERA FOUND. You can still join with audio.' : 'CAMERA AND MIC BLOCKED. Allow them in your browser settings, or join to watch and listen.';
   else if (camTrack) msg.hidden = true;
   camOn = !!camTrack; micOn = !!micTrack;
-  drawAvatar(); refreshVideo(); refreshButtons();
+  drawAvatar(); refreshVideo(); refreshButtons(); listDevices();
 }
+
+// ---------- device pickers ----------
+const camSel = $('#camSel'), micSel = $('#micSel'), spkSel = $('#spkSel');
+const canSink = 'setSinkId' in HTMLMediaElement.prototype;
+function trackId(t){ try { return t ? (t.getSettings().deviceId || '') : ''; } catch(e){ return ''; } }
+async function listDevices(){
+  let list = [];
+  try { list = await navigator.mediaDevices.enumerateDevices(); } catch(e){}
+  const fill = (sel, kind, current, fallback) => {
+    const devs = list.filter(d => d.kind === kind && d.deviceId);
+    sel.innerHTML = '';
+    if (!devs.length){ const o = document.createElement('option'); o.textContent = fallback; sel.append(o); sel.disabled = true; return; }
+    devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `${kind === 'videoinput' ? 'Camera' : kind === 'audioinput' ? 'Mic' : 'Speaker'} ${i + 1}`; sel.append(o); });
+    sel.disabled = false;
+    if (current && devs.some(d => d.deviceId === current)) sel.value = current;
+  };
+  fill(camSel, 'videoinput', trackId(camTrack), 'No camera found');
+  fill(micSel, 'audioinput', trackId(micTrack), 'No mic found');
+  $('#spkRow').hidden = !canSink;
+  if (canSink) fill(spkSel, 'audiooutput', sinkId || 'default', 'System default');
+}
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listDevices);
+
+function sendersOf(kind){
+  const out = [];
+  for (const {call} of peers.values()){
+    const pc = call.peerConnection; if (!pc) continue;
+    const tr = pc.getTransceivers().find(x => x.receiver.track && x.receiver.track.kind === kind);
+    if (tr && tr.sender) out.push(tr.sender);
+  }
+  return out;
+}
+async function switchCam(id){
+  let s; try { s = await navigator.mediaDevices.getUserMedia({video: {...VIDEO_C(), deviceId: {exact: id}}}); }
+  catch(e){ toast('Couldn’t open that camera'); listDevices(); return; }
+  const old = camTrack, had = !!camTrack;
+  camTrack = s.getVideoTracks()[0];
+  if (!had) camOn = true;
+  camTrack.enabled = camOn;
+  $('#pvMsg').hidden = true;
+  if (old) old.stop();
+  store.set('tatap-cam', id);
+  refreshVideo(); refreshButtons(); toast('Camera switched');
+}
+async function switchMic(id){
+  let s; try { s = await navigator.mediaDevices.getUserMedia({audio: {...AUDIO_C(), deviceId: {exact: id}}}); }
+  catch(e){ toast('Couldn’t open that mic'); listDevices(); return; }
+  const old = micTrack, had = !!micTrack;
+  micTrack = s.getAudioTracks()[0];
+  if (!had) micOn = true;
+  micTrack.enabled = micOn;
+  if (inCall){
+    audioTrack = micTrack;
+    for (const sd of sendersOf('audio')) sd.replaceTrack(micTrack).catch(() => {});
+    const self = $('#self'); if (self) meter(new MediaStream([micTrack]), self);
+  }
+  if (old) old.stop();
+  store.set('tatap-mic', id);
+  refreshButtons(); toast('Mic switched');
+}
+function applySink(v){ if (canSink && sinkId) v.setSinkId(sinkId).catch(() => {}); }
+function switchSpeaker(id){
+  sinkId = id; store.set('tatap-spk', id);
+  document.querySelectorAll('.tile:not(#self) video').forEach(applySink);
+  toast('Speaker switched');
+}
+camSel.onchange = () => switchCam(camSel.value);
+micSel.onchange = () => switchMic(micSel.value);
+spkSel.onchange = () => switchSpeaker(spkSel.value);
+
+function openSettings(){ $('#devSlot').append($('#devs')); listDevices(); $('#devModal').hidden = false; SFX.tap(); $('#devDone').focus(); }
+function closeSettings(){ $('#devModal').hidden = true; }
 function initials(n){ return safeName(n).split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase(); }
 const FACE = ['...####...','.##oooo##.','.#oooooo#.','#oo#oo#oo#','#oooooooo#','#o#oooo#o#','#oo####oo#','.#oooooo#.','.##oooo##.','...####...'];
 function drawAvatar(){
@@ -354,6 +459,7 @@ function refreshButtons(){
   sb.hidden = !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
   sb.setAttribute('aria-label', screenStream ? 'Stop sharing' : 'Share screen'); sb.title = sb.getAttribute('aria-label');
   $('#inviteBtn').innerHTML = ICON.link; $('#inviteBtn').title = 'Copy invite link'; $('#inviteBtn').setAttribute('aria-label', 'Copy invite link');
+  $('#setBtn').innerHTML = ICON.gear; $('#setBtn').title = 'Camera, mic and speaker'; $('#setBtn').setAttribute('aria-label', 'Camera, mic and speaker settings');
   $('#leaveBtn').innerHTML = ICON.leave; $('#leaveBtn').title = 'Leave meeting'; $('#leaveBtn').setAttribute('aria-label', 'Leave meeting');
   $('#sfxBtn').textContent = sfxOn ? 'SFX ON' : 'SFX OFF';
   const selfMute = document.querySelector('#self .muted'); if (selfMute) selfMute.hidden = micOn;
@@ -401,6 +507,7 @@ setInterval(() => {
 function attach(call, name){
   const id = call.peer, tile = makeTile(id, name, false), v = tile.querySelector('video');
   peers.set(id, {call, name: safeName(name), tile});
+  applySink(v);
   call.on('stream', s => { v.srcObject = s; v.play().catch(() => {}); const w = tile.querySelector('.wait'); if (w) w.remove(); meter(s, tile); });
   const drop = () => { const p = peers.get(id); if (p && p.call === call) removePeer(id); };
   call.on('close', drop); call.on('error', drop);
@@ -530,6 +637,7 @@ function leave(){
   try { me && me.destroy(); } catch(e){}
   hub = hubConn = me = null;
   $('#grid').innerHTML = ''; $('#spot').innerHTML = '';
+  closeSettings(); document.querySelector('.pv-ctrls').after($('#devs'));
   $('#call').hidden = true; $('#lobby').hidden = false;
   showLobbyFor(room); refreshVideo();
   SFX.leave(); toast('You left the meeting');
@@ -562,6 +670,10 @@ $('#camBtn').onclick = () => setCam(!camOn);
 $('#shareBtn').onclick = toggleScreen;
 $('#inviteBtn').onclick = invite;
 $('#leaveBtn').onclick = leave;
+$('#setBtn').onclick = openSettings;
+$('#devDone').onclick = closeSettings;
+$('#devModal').addEventListener('click', e => { if (e.target.id === 'devModal') closeSettings(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#devModal').hidden) closeSettings(); });
 $('#sfxBtn').onclick = () => { sfxOn = !sfxOn; try { localStorage.setItem('tatap-sfx', sfxOn ? 'on' : 'off'); } catch(e){} refreshButtons(); SFX.tap(); };
 addEventListener('hashchange', () => { if (!inCall) showLobbyFor(location.hash.slice(1)); });
 if (document.fonts && document.fonts.load){ document.fonts.load('28px "Press Start 2P"').then(() => avatarCanvas && drawAvatar()).catch(() => {}); }
