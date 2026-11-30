@@ -73,6 +73,9 @@ label.f{display:block;font-family:var(--px);font-size:9px;color:var(--mute);marg
 .joining{background:var(--shadow);box-shadow:var(--notch);padding:12px 14px;margin:0 0 20px}
 .joining b{font-family:var(--px);font-size:11px;color:var(--green);font-weight:400}
 .note{font-size:19px;color:var(--mute);margin:24px 0 0}
+.hint{font-size:19px;color:var(--mute);margin:8px 0 0;overflow-wrap:anywhere}
+.hint b{color:var(--green);font-weight:400}
+.hint.bad{color:var(--bad)}
 .warn{color:var(--bad)}
 
 /* call */
@@ -223,6 +226,10 @@ button.chip{cursor:pointer;margin-left:auto}
       <input class="input" id="name" maxlength="40" placeholder="e.g. Vano" autocomplete="nickname">
       <div id="passArea">
         <div style="height:16px"></div>
+        <label class="f" for="customCode">Custom meeting code (optional)</label>
+        <input class="input" id="customCode" maxlength="40" placeholder="e.g. kelas-7a (empty = random)" autocomplete="off" spellcheck="false" autocapitalize="none">
+        <p class="hint" id="codeHint" hidden></p>
+        <div style="height:16px"></div>
         <label class="f" for="newPass">Passcode for a new meeting (optional)</label>
         <input class="input" id="newPass" maxlength="40" placeholder="leave empty for an open room" autocomplete="off">
       </div>
@@ -362,7 +369,7 @@ const members = new Map();   // only used when this browser is the room's direct
 const meters = new Map();
 const dcs = new Map();       // peerId -> data connection (chat, reactions, status)
 const peerState = new Map(); // peerId -> last status they sent
-let isHost = false, roomPass = '', joinPass = '', roomLocked = false, waitingGate = false;
+let isHost = false, roomPass = '', joinPass = '', roomLocked = false, waitingGate = false, checkCustom = false;
 let hand = false, recording = false, autoPinId = null, unread = 0, chatOpen = false, lastState = '';
 let facing = 'user', camCount = 0;
 
@@ -949,7 +956,7 @@ function claimHub(){
   if (leaving || hub || waitingGate) return;
   const h = new Peer(hubId(), PEER_OPTS); let ok = false;
   h.on('open', () => {
-    ok = true; hub = h; members.clear(); members.set(me.id, myName);
+    ok = true; hub = h; checkCustom = false; members.clear(); members.set(me.id, myName);
     for (const [id, p] of peers) members.set(id, p.name);
     setNet(true);
   });
@@ -969,6 +976,9 @@ function claimHub(){
   h.on('error', e => {
     if (ok) return;
     try { h.destroy(); } catch(_){}
+    // Someone is already meeting under the custom code this host picked: don't walk into their room.
+    if (e.type === 'unavailable-id' && checkCustom && !peers.size){ codeBusy(); return; }
+    checkCustom = false;
     if (e.type === 'unavailable-id') joinHub(); else retry(2000);
   });
   h.on('disconnected', () => { if (!leaving && hub === h) h.reconnect(); });
@@ -1007,7 +1017,31 @@ function startPeer(){
 }
 
 // ---------- join / leave ----------
-async function join(code, host){
+// Turns "Kelas 7A!" into "kelas-7a": lowercase letters, numbers and single dashes.
+function slugCode(s){ return String(s).toLowerCase().trim().replace(/[\s_.]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, ''); }
+function updateCodeHint(){
+  const raw = $('#customCode').value, c = slugCode(raw), h = $('#codeHint');
+  h.hidden = !raw.trim(); h.classList.toggle('bad', c.length < 3);
+  if (c.length < 3){ h.textContent = 'Use at least 3 letters or numbers.'; return; }
+  h.innerHTML = 'Link: ' + location.host + location.pathname.replace(/index\.html$/, '') + '#<b></b>';
+  h.querySelector('b').textContent = c;
+}
+function startMeeting(){
+  const raw = $('#customCode').value;
+  if (!raw.trim()) return join(newCode(), true, false);
+  const c = slugCode(raw);
+  if (c.length < 3){ toast('Use at least 3 letters or numbers'); $('#customCode').focus(); return; }
+  join(c, true, true);
+}
+function codeBusy(){
+  const c = room;
+  leave();
+  history.replaceState(null, '', location.pathname); showLobbyFor('');
+  $('#customCode').value = c; updateCodeHint();
+  toast('“' + c + '” is in use right now. Pick another code.');
+  $('#customCode').focus(); $('#customCode').select();
+}
+async function join(code, host, custom){
   room = cleanCode(code); if (!room){ toast('That code doesn’t look right'); return; }
   if (!window.Peer){ toast('Couldn’t load the calling library. Check your connection.'); return; }
   myName = safeName($('#name').value);
@@ -1015,6 +1049,7 @@ async function join(code, host){
   try { ac = ac || new AudioContext(); ac.resume(); } catch(e){}
   audioTrack = micTrack || audioTrack || silentTrack();
   isHost = !!host; roomPass = host ? $('#newPass').value.trim().slice(0, 40) : ''; joinPass = roomPass;
+  checkCustom = !!custom;
   roomLocked = false; hand = false; waitingGate = false; lastState = ''; unread = 0; autoPinId = null;
   leaving = false; inCall = true;
   if (location.hash.slice(1) !== room) history.replaceState(null, '', '#' + room);
@@ -1041,7 +1076,7 @@ function leave(){
   try { hub && hub.destroy(); } catch(e){}
   try { me && me.destroy(); } catch(e){}
   hub = hubConn = me = null;
-  isHost = false; roomLocked = false; waitingGate = false; hand = false;
+  isHost = false; roomLocked = false; waitingGate = false; hand = false; checkCustom = false;
   $('#grid').innerHTML = ''; $('#spot').innerHTML = '';
   closeSettings(); closePops(); setChat(false); $('#gate').hidden = true;
   document.querySelector('.pv-ctrls').after($('#devs'));
@@ -1067,7 +1102,9 @@ function showLobbyFor(code){
 }
 $('#name').value = store.get('tatap-name');
 $('#name').addEventListener('input', drawAvatar);
-$('#startBtn').onclick = () => join(newCode(), true);
+$('#startBtn').onclick = startMeeting;
+$('#customCode').addEventListener('input', updateCodeHint);
+$('#customCode').addEventListener('keydown', e => { if (e.key === 'Enter') startMeeting(); });
 $('#joinNow').onclick = () => join(location.hash.slice(1), false);
 $('#cancelJoin').onclick = () => { history.replaceState(null, '', location.pathname); showLobbyFor(''); };
 $('#codeForm').addEventListener('submit', e => { e.preventDefault(); join($('#code').value, false); });
