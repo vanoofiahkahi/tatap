@@ -173,6 +173,22 @@ button.chip{cursor:pointer;margin-left:auto}
 #devModal .row{justify-content:flex-end;margin-top:22px}
 @media (max-width:480px){.dev{grid-template-columns:minmax(0,1fr);gap:6px}}
 
+/* chat message pop-ups during a meeting */
+#notes{position:fixed;right:16px;bottom:108px;z-index:6;display:flex;flex-direction:column;gap:14px;width:min(320px,calc(100% - 32px));pointer-events:none}
+.ncard{pointer-events:auto;position:relative;text-align:left;background:linear-gradient(var(--panel2),var(--panel2)) top/100% 6px no-repeat,var(--panel);color:var(--ink);padding:12px 40px 12px 14px;box-shadow:var(--bevel),var(--notch),var(--drop);cursor:pointer;animation:slidein .25s steps(3);font:20px/1.15 var(--vt)}
+.ncard.out{animation:slideout .2s steps(2) forwards}
+.ncard .who{display:flex;align-items:center;gap:8px;font:400 9px/1.6 var(--px);color:var(--green);margin-bottom:4px}
+.ncard .who .ico{width:16px;height:16px;color:var(--gold)}
+.ncard .txt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.ncard .reply{display:block;margin-top:6px;font-size:17px;color:var(--mute)}
+.ncard .nx{position:absolute;top:6px;right:6px;width:28px;height:28px;font:22px/26px var(--vt);background:var(--shadow);color:var(--ink);box-shadow:var(--notch)}
+.ncard .bar-t{position:absolute;left:0;bottom:0;height:4px;background:var(--gold);animation:drain 6s linear forwards}
+@media (hover:hover){.ncard:hover .bar-t{animation-play-state:paused}}
+@keyframes slidein{0%{transform:translateX(40px);opacity:0}100%{transform:none;opacity:1}}
+@keyframes slideout{100%{transform:translateX(40px);opacity:0}}
+@keyframes drain{0%{width:100%}100%{width:0}}
+@media (max-width:760px){#notes{right:8px;left:8px;width:auto;bottom:84px}}
+
 #toast{position:fixed;left:50%;top:20px;transform:translate(-50%,-30px);opacity:0;z-index:60;font-family:var(--px);font-size:10px;line-height:1.6;color:var(--gold);background:var(--panel);box-shadow:var(--bevel),var(--notch),var(--drop);padding:12px 16px;transition:.2s steps(3);pointer-events:none;max-width:calc(100% - 40px);text-align:center;text-transform:uppercase}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
@@ -319,6 +335,7 @@ button.chip{cursor:pointer;margin-left:auto}
   </div>
 </div>
 
+<div id="notes" aria-live="polite" aria-label="New chat messages"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
@@ -790,13 +807,39 @@ function addMsg(name, text, mine){
   const b = document.createElement('b'); b.textContent = mine ? 'You' : name; m.append(b);
   linkify(m, text); pushMsg(m);
   if (mine) $('#msgs').scrollTop = $('#msgs').scrollHeight;
-  if (!mine && !chatOpen){ unread++; updUnread(); toast(name + ': ' + (text.length > 60 ? text.slice(0, 60) + '…' : text)); blip([[660,.05],[880,.06]]); }
+  if (!mine && !chatOpen){ unread++; updUnread(); showChatNote(name, text); blip([[660,.05],[880,.06]]); }
 }
+// A message card in the corner of the meeting: tap it to open the chat, × to dismiss.
+// It stays 6 seconds (longer while the mouse is over it); at most 3 show at once.
+function showChatNote(name, text){
+  const box = $('#notes');
+  const c = document.createElement('div'); c.className = 'ncard'; c.setAttribute('role', 'button'); c.tabIndex = 0;
+  c.innerHTML = `<span class="who">${ICON.chat}<span></span></span><span class="txt"></span><span class="reply">${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to reply</span><button class="nx" aria-label="Dismiss">×</button><span class="bar-t"></span>`;
+  c.querySelector('.who span').textContent = name;
+  c.querySelector('.txt').textContent = text;
+  c.setAttribute('aria-label', 'Message from ' + name + ': ' + text);
+  const close = () => { if (!c.isConnected || c.classList.contains('out')) return; c.classList.add('out'); setTimeout(() => c.remove(), 220); };
+  let t = setTimeout(close, 6000);
+  if (matchMedia('(hover: hover)').matches){
+    c.addEventListener('mouseenter', () => clearTimeout(t));
+    c.addEventListener('mouseleave', () => { clearTimeout(t); t = setTimeout(close, 2500); });
+  }
+  c.querySelector('.nx').addEventListener('click', e => { e.stopPropagation(); close(); });
+  c.addEventListener('click', () => setChat(true));
+  c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); setChat(true); } });
+  box.append(c);
+  while (box.children.length > 3) box.firstElementChild.remove();
+}
+function clearNotes(){ $('#notes').innerHTML = ''; }
 function addSys(text){ const m = document.createElement('div'); m.className = 'msg sys'; m.textContent = '» ' + text; pushMsg(m); }
-function updUnread(){ const u = $('#unread'); u.hidden = !unread; u.textContent = unread > 9 ? '9+' : String(unread); }
+const BASE_TITLE = document.title;
+function updUnread(){
+  const u = $('#unread'); u.hidden = !unread; u.textContent = unread > 9 ? '9+' : String(unread);
+  document.title = unread ? '(' + (unread > 9 ? '9+' : unread) + ') ' + BASE_TITLE : BASE_TITLE;
+}
 function setChat(open){
   chatOpen = open; $('#chat').hidden = !open; $('#call').classList.toggle('chat-open', open);
-  if (open){ unread = 0; updUnread(); closePops(); $('#msgs').scrollTop = $('#msgs').scrollHeight; if (!matchMedia('(pointer: coarse)').matches) $('#chatIn').focus(); }
+  if (open){ unread = 0; updUnread(); clearNotes(); closePops(); $('#msgs').scrollTop = $('#msgs').scrollHeight; if (!matchMedia('(pointer: coarse)').matches) $('#chatIn').focus(); }
   refreshButtons(); layout();
 }
 function sendChat(e){
@@ -1078,7 +1121,7 @@ function leave(){
   hub = hubConn = me = null;
   isHost = false; roomLocked = false; waitingGate = false; hand = false; checkCustom = false;
   $('#grid').innerHTML = ''; $('#spot').innerHTML = '';
-  closeSettings(); closePops(); setChat(false); $('#gate').hidden = true;
+  closeSettings(); closePops(); setChat(false); clearNotes(); unread = 0; updUnread(); $('#gate').hidden = true;
   document.querySelector('.pv-ctrls').after($('#devs'));
   $('#call').hidden = true; $('#lobby').hidden = false;
   showLobbyFor(room); refreshVideo(); refreshButtons();
