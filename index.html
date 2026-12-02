@@ -338,11 +338,18 @@ button.chip{cursor:pointer;margin-left:auto}
 <div id="notes" aria-live="polite" aria-label="New chat messages"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script>
 {
-const PREFIX = 'tatap-v1-';            // namespace on the public PeerJS server
-const PEER_OPTS = window.TATAP_PEER_OPTS || {};   // empty = free PeerJS cloud server
+// Meeting rooms meet on Supabase Realtime (the "vanoofiahkahi's Project" project). This key is the public,
+// browser-safe one; video and sound still go directly between browsers.
+const SB_URL = 'https://bacszzkyyomjqsybvxho.supabase.co';
+const SB_KEY = 'sb_publishable_Jkl6mf8QzjpsCJ2GYxifJA_fekNmG-j';
+const ICE = [
+  {urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']},
+  {urls: 'stun:stun.cloudflare.com:3478'},
+  {urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp'}
+];
 const $ = s => document.querySelector(s);
 
 // ---------- pixel icons (12×12 grids) ----------
@@ -378,7 +385,9 @@ const REACT_NAMES = { heart: 'Love', star: 'Star', laugh: 'Haha', thumb: 'Thumbs
 // ---------- state ----------
 let camTrack = null, micTrack = null, camOn = true, micOn = true;
 let screenStream = null, avatarTrack = null, avatarCanvas = null, audioTrack = null, ac = null;
-let me = null, hub = null, hubConn = null, room = '', myName = '', leaving = false, retryT = 0, inCall = false;
+let sb = null, ch = null, myId = '', room = '', myName = '', leaving = false, inCall = false;
+let admitted = false, gotSync = false, settled = false, knockT = 0, healT = 0;
+const known = new Set();
 let sfxOn = true;
 try { sfxOn = localStorage.getItem('tatap-sfx') !== 'off'; } catch(e){}
 const peers = new Map();     // peerId -> {call, name, tile, stream}
@@ -474,8 +483,7 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator
 
 function sendersOf(kind){
   const out = [];
-  for (const {call} of peers.values()){
-    const pc = call.peerConnection; if (!pc) continue;
+  for (const {pc} of peers.values()){
     const tr = pc.getTransceivers().find(x => x.receiver.track && x.receiver.track.kind === kind);
     if (tr && tr.sender) out.push(tr.sender);
   }
@@ -576,8 +584,7 @@ function refreshVideo(){
   const sv = document.querySelector('#self video');
   if (sv){ sv.srcObject = selfVideoStream(); sv.classList.toggle('mirror', mirror); }
   const t = outVideo();
-  for (const {call} of peers.values()){
-    const pc = call.peerConnection; if (!pc) continue;
+  for (const {pc} of peers.values()){
     const tr = pc.getTransceivers().find(x => x.receiver.track && x.receiver.track.kind === 'video');
     if (tr && tr.sender && t) tr.sender.replaceTrack(t).catch(() => {});
   }
@@ -674,83 +681,101 @@ setInterval(() => {
   }
 }, 200);
 
-// ---------- calls (full mesh) ----------
-function attach(call, name){
-  const id = call.peer, tile = makeTile(id, name, false), v = tile.querySelector('video');
-  peers.set(id, {call, name: safeName(name), tile, stream: null});
+// ---------- calls (full mesh, plain WebRTC) ----------
+// Every pair of people gets one direct connection. The person with the smaller id starts it;
+// offers and answers travel over the room's Supabase channel with their network details included.
+function newPeer(id, name){
+  const pc = new RTCPeerConnection({iceServers: ICE});
+  const tile = makeTile(id, name, false), v = tile.querySelector('video');
+  const p = {pc, name: safeName(name), tile, stream: null, dc: null, started: Date.now()};
+  peers.set(id, p);
   applySink(v);
-  call.on('stream', s => {
-    v.srcObject = s; v.play().catch(() => {});
-    const p = peers.get(id); if (p && p.call === call) p.stream = s;
+  pc.ontrack = e => {
+    const st = e.streams[0] || p.stream || new MediaStream();
+    if (!e.streams[0] && !st.getTracks().includes(e.track)) st.addTrack(e.track);
+    if (p.stream === st && v.srcObject === st) return;
+    p.stream = st; v.srcObject = st; v.play().catch(() => {});
     const w = tile.querySelector('.wait'); if (w) w.remove();
-    meter(s, tile);
-    if (recording) recAddAudio(id, s);
-  });
-  const drop = () => { const p = peers.get(id); if (p && p.call === call) removePeer(id); };
-  call.on('close', drop); call.on('error', drop);
-  watchPc(call, drop);
-  applyState(id);
-  layout(); updateChips();
-}
-function watchPc(call, drop){
-  const pc = call.peerConnection; if (!pc) return;
+    setTimeout(() => { if (p.stream === st){ meter(st, tile); if (recording) recAddAudio(id, st, true); } }, 300);
+  };
   let t;
-  pc.addEventListener('connectionstatechange', () => {
+  pc.onconnectionstatechange = () => {
     const st = pc.connectionState;
     clearTimeout(t);
-    if (st === 'failed' || st === 'closed') drop();
-    else if (st === 'disconnected') t = setTimeout(drop, 8000);
+    if (peers.get(id) !== p) return;
+    if (st === 'failed') removePeer(id, true);
+    else if (st === 'disconnected') t = setTimeout(() => { if (peers.get(id) === p) removePeer(id, true); }, 6000);
+  };
+  // a chat/status line that both sides open with the same number, so nobody has to "offer" it
+  const dc = pc.createDataChannel('tatap', {negotiated: true, id: 0});
+  p.dc = dc;
+  dc.onopen = () => { if (peers.get(id) !== p) return; dcs.set(id, dc); try { dc.send(JSON.stringify(myState())); } catch(e){} };
+  dc.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch(_){ return; } onData(id, d); };
+  dc.onclose = () => { if (dcs.get(id) === dc) dcs.delete(id); };
+  applyState(id);
+  layout(); updateChips();
+  return p;
+}
+function addLocalTracks(pc){
+  const s = new MediaStream([audioTrack, outVideo()].filter(Boolean));
+  for (const t of s.getTracks()) pc.addTrack(t, s);
+  if (!audioTrack) pc.addTransceiver('audio', {direction: 'recvonly'});
+}
+function iceDone(pc){
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise(r => {
+    const t = setTimeout(r, 2500);
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete'){ clearTimeout(t); r(); } });
   });
 }
-function removePeer(id){
+async function connectTo(id, name){
+  if (leaving || !admitted || peers.has(id) || id === myId) return;
+  const p = newPeer(id, name);
+  try {
+    addLocalTracks(p.pc);
+    await p.pc.setLocalDescription(await p.pc.createOffer());
+    await iceDone(p.pc);
+    if (peers.get(id) !== p) return;
+    bus({t: 'signal', from: myId, to: id, name: myName, sdp: p.pc.localDescription.toJSON()});
+  } catch(e){ if (peers.get(id) === p) removePeer(id, true); }
+}
+async function onSignal(from, name, sdp){
+  if (!admitted || leaving || !sdp || typeof sdp.type !== 'string' || typeof sdp.sdp !== 'string') return;
+  if (sdp.type === 'offer'){
+    if (peers.has(from)) removePeer(from, true);   // they started over: start fresh too
+    const p = newPeer(from, name);
+    try {
+      await p.pc.setRemoteDescription({type: 'offer', sdp: sdp.sdp});
+      addLocalTracks(p.pc);
+      await p.pc.setLocalDescription(await p.pc.createAnswer());
+      await iceDone(p.pc);
+      if (peers.get(from) !== p) return;
+      bus({t: 'signal', from: myId, to: from, name: myName, sdp: p.pc.localDescription.toJSON()});
+    } catch(e){ if (peers.get(from) === p) removePeer(from, true); }
+  } else if (sdp.type === 'answer'){
+    const p = peers.get(from);
+    if (p && p.pc.signalingState === 'have-local-offer') p.pc.setRemoteDescription({type: 'answer', sdp: sdp.sdp}).catch(() => removePeer(from, true));
+  }
+}
+// Quiet removal is for reconnects; the normal one also says that the person left.
+function removePeer(id, quiet){
   const p = peers.get(id); if (!p) return;
   const st = peerState.get(id) || {};
-  peers.delete(id); members.delete(id); peerState.delete(id);
-  try { p.call.close(); } catch(e){}
-  const dc = dcs.get(id); if (dc){ dcs.delete(id); try { dc.close(); } catch(e){} }
+  peers.delete(id);
+  if (!quiet) peerState.delete(id);
+  try { p.pc.close(); } catch(e){}
+  if (dcs.get(id) === p.dc) dcs.delete(id);
   recRemoveAudio(id);
   if (autoPinId === id) autoPinId = null;
   if (p.tile.classList.contains('pin')) $('#grid').append(p.tile);
   p.tile.remove(); layout();
-  if (st.host && roomLocked){ roomLocked = false; if (!leaving) addSys('The host left, so the room is unlocked.'); }
+  if (!quiet && st.host && roomLocked){ roomLocked = false; if (!leaving) addSys('The host left, so the room is unlocked.'); }
   updateChips();
-  if (!leaving){ toast(p.name + ' left'); SFX.leave(); addSys(p.name + ' left'); }
-}
-function callPeer(id, name){
-  if (leaving || peers.has(id) || id === me.id) return;
-  const c = me.call(id, outStream(), {metadata: {name: myName}});
-  if (c) attach(c, name);
-  if (!dcs.has(id)) setupDc(me.connect(id, {reliable: true}));
-}
-function onIncoming(c){
-  if (leaving){ c.close(); return; }
-  const id = c.peer, old = peers.get(id);
-  const name = safeName(c.metadata && c.metadata.name);
-  if (old){
-    // both sides dialled at once: keep the call started by the smaller id
-    if (id < me.id){ peers.delete(id); try { old.call.close(); } catch(e){} old.tile.remove(); }
-    else { c.close(); return; }
-  }
-  c.answer(outStream());
-  attach(c, name);
-  toast(name + ' joined'); SFX.join(); addSys(name + ' joined');
+  if (!quiet && !leaving){ toast(p.name + ' left'); SFX.leave(); addSys(p.name + ' left'); }
 }
 
 // ---------- data link: status, chat, reactions ----------
-function setupDc(conn){
-  if (!conn) return;
-  conn.on('open', () => {
-    if (leaving){ conn.close(); return; }
-    const old = dcs.get(conn.peer);
-    dcs.set(conn.peer, conn);
-    if (old && old !== conn) try { old.close(); } catch(e){}
-    conn.send(myState());
-  });
-  conn.on('data', d => onData(conn.peer, d));
-  conn.on('close', () => { if (dcs.get(conn.peer) === conn) dcs.delete(conn.peer); });
-  conn.on('error', () => {});
-}
-function broadcast(msg){ for (const c of dcs.values()) if (c.open) try { c.send(msg); } catch(e){} }
+function broadcast(msg){ const j = JSON.stringify(msg); for (const c of dcs.values()) if (c.readyState === 'open') try { c.send(j); } catch(e){} }
 function myState(){ return {t: 'state', name: myName, mic: micOn, cam: camOn && !!camTrack, screen: !!screenStream, hand, host: isHost, lock: isHost ? roomLocked : undefined, rec: recording}; }
 function sendState(){
   if (!inCall) return;
@@ -892,8 +917,7 @@ function gateSubmit(e){
   e.preventDefault();
   if (!$('#gatePass').hidden) joinPass = $('#gatePass').value;
   $('#gate').hidden = true;
-  if (hubConn && hubConn.open) hubConn.send({t: 'hello', id: me.id, name: myName, pass: joinPass});
-  else { waitingGate = false; retry(100); }
+  waitingGate = false; knock();
 }
 
 // ---------- recording (everything stays on this computer) ----------
@@ -989,74 +1013,112 @@ function saveRec(){
 }
 function toggleRec(){ closePops(); if (recording) stopRec(); else startRec(); }
 
-// ---------- room directory ----------
-// The first browser in a room also claims the id "tatap-v1-<room>" and keeps the member list.
-// Newcomers ask it who is here, then call each person. If it leaves, someone else takes over.
-// It also turns people away when the host has locked the room or the passcode is wrong.
-function hubId(){ return PREFIX + room; }
-function retry(ms){ clearTimeout(retryT); retryT = setTimeout(() => { if (!leaving && !waitingGate && !hub && !(hubConn && hubConn.open)) claimHub(); }, ms); }
-function claimHub(){
-  if (leaving || hub || waitingGate) return;
-  const h = new Peer(hubId(), PEER_OPTS); let ok = false;
-  h.on('open', () => {
-    ok = true; hub = h; checkCustom = false; members.clear(); members.set(me.id, myName);
-    for (const [id, p] of peers) members.set(id, p.name);
-    setNet(true);
-  });
-  h.on('connection', conn => {
-    conn.on('data', d => {
-      if (!d || d.t !== 'hello' || typeof d.id !== 'string') return;
-      const known = peers.has(d.id) || d.id === me.id;
-      if (!known){
-        if (roomLocked){ conn.send({t: 'denied', r: 'locked'}); return; }
-        if (roomPass && d.pass !== roomPass){ conn.send({t: 'denied', r: d.pass ? 'wrong' : 'pass'}); return; }
-      }
-      conn._mid = d.id; members.set(d.id, safeName(d.name));
-      conn.send({t: 'peers', list: [...members].filter(([id]) => id !== d.id), hasPass: !!roomPass});
-    });
-    conn.on('close', () => { if (conn._mid && !peers.has(conn._mid)) members.delete(conn._mid); });
-  });
-  h.on('error', e => {
-    if (ok) return;
-    try { h.destroy(); } catch(_){}
-    // Someone is already meeting under the custom code this host picked: don't walk into their room.
-    if (e.type === 'unavailable-id' && checkCustom && !peers.size){ codeBusy(); return; }
-    checkCustom = false;
-    if (e.type === 'unavailable-id') joinHub(); else retry(2000);
-  });
-  h.on('disconnected', () => { if (!leaving && hub === h) h.reconnect(); });
+// ---------- the room on Supabase Realtime ----------
+// Everyone in a meeting joins the channel "tatap:<code>". People who are let in show up in its
+// presence list; newcomers first "knock", and one member answers for the room (the host, or else the
+// member with the smallest id), checking the lock and the passcode.
+function bus(msg){ if (ch) ch.send({type: 'broadcast', event: 'm', payload: msg}).catch(() => {}); }
+function memberList(){
+  if (!ch) return [];
+  const out = [];
+  for (const [key, metas] of Object.entries(ch.presenceState())){
+    const m = metas[metas.length - 1];
+    if (m && key !== myId) out.push({id: key, name: safeName(m.name), host: !!m.host});
+  }
+  return out;
 }
-function joinHub(){
-  if (leaving) return;
-  const c = me.connect(hubId(), {reliable: true}); hubConn = c;
-  const giveUp = setTimeout(() => { if (hubConn === c && !c.open){ try { c.close(); } catch(e){} hubConn = null; retry(300 + Math.random() * 1200); } }, 9000);
-  c.on('open', () => { clearTimeout(giveUp); c.send({t: 'hello', id: me.id, name: myName, pass: joinPass}); setNet(true); });
-  c.on('data', d => {
-    if (!d) return;
-    if (d.t === 'denied'){ showGate(d.r); return; }
-    if (d.t !== 'peers' || !Array.isArray(d.list)) return;
-    if (waitingGate){ waitingGate = false; $('#gate').hidden = true; }
-    roomPass = d.hasPass ? joinPass : '';
-    for (const item of d.list){ if (Array.isArray(item) && typeof item[0] === 'string') callPeer(item[0], item[1]); }
-  });
-  c.on('close', () => { clearTimeout(giveUp); if (hubConn === c){ hubConn = null; retry(300 + Math.random() * 1500); } });
-  c.on('error', () => {});
+function amGatekeeper(list){
+  const host = list.find(m => m.host);
+  if (isHost) return true;
+  if (host) return false;
+  return list.every(m => myId < m.id);
+}
+async function track(){ if (ch) try { await ch.track({name: myName, host: isHost}); } catch(e){} }
+function knock(){
+  clearTimeout(knockT);
+  if (admitted || leaving || waitingGate || !ch) return;
+  bus({t: 'knock', from: myId, name: myName, pass: joinPass});
+  knockT = setTimeout(knock, 3000);
+}
+function admit(hasPass){
+  if (admitted) return;
+  admitted = true; settled = false; clearTimeout(knockT);
+  waitingGate = false; $('#gate').hidden = true;
+  if (!isHost) roomPass = hasPass ? joinPass : '';
+  track();
+  clearInterval(healT); healT = setInterval(heal, 5000);
+}
+function onBus(d){
+  if (!d || typeof d !== 'object' || typeof d.from !== 'string' || d.from === myId || leaving) return;
+  if (d.t === 'knock'){
+    if (!admitted || !amGatekeeper(memberList())) return;
+    const pass = typeof d.pass === 'string' ? d.pass : '';
+    if (roomLocked) bus({t: 'deny', from: myId, to: d.from, r: 'locked'});
+    else if (roomPass && pass !== roomPass) bus({t: 'deny', from: myId, to: d.from, r: pass ? 'wrong' : 'pass'});
+    else bus({t: 'admit', from: myId, to: d.from, hasPass: !!roomPass});
+    return;
+  }
+  if (d.to !== myId) return;
+  if (d.t === 'admit') admit(!!d.hasPass);
+  else if (d.t === 'deny' && !admitted){ clearTimeout(knockT); showGate(d.r); }
+  else if (d.t === 'signal') onSignal(d.from, safeName(d.name), d.sdp);
+}
+function onPresence(){
+  gotSync = true;
+  if (!admitted || leaving) return;
+  const list = memberList(), ids = new Set(list.map(m => m.id));
+  for (const m of list){
+    if (!known.has(m.id)){
+      known.add(m.id);
+      if (settled){ toast(m.name + ' joined'); SFX.join(); addSys(m.name + ' joined'); }
+    }
+    if (!peers.has(m.id) && myId < m.id) connectTo(m.id, m.name);
+  }
+  for (const id of [...known]) if (!ids.has(id)){ known.delete(id); if (peers.has(id)) removePeer(id); else peerState.delete(id); }
+  settled = true;
+}
+// Every few seconds: connect to anyone we're missing, and restart connections that got stuck.
+function heal(){
+  if (!admitted || leaving) return;
+  for (const m of memberList()){
+    const p = peers.get(m.id);
+    if (!p){ if (myId < m.id) connectTo(m.id, m.name); continue; }
+    if (p.pc.connectionState !== 'connected' && Date.now() - p.started > 20000 && myId < m.id){ removePeer(m.id, true); connectTo(m.id, m.name); }
+  }
+}
+async function afterSubscribe(){
+  setNet(true);
+  if (admitted){ track(); return; }
+  for (let i = 0; i < 30 && !gotSync && !leaving; i++) await new Promise(r => setTimeout(r, 100));
+  if (admitted || leaving) return;
+  const others = memberList();
+  if (!others.length){ admit(!!roomPass); onPresence(); return; }
+  // Someone is already meeting under the custom code this host picked: don't walk into their room.
+  if (checkCustom){ codeBusy(); return; }
+  checkCustom = false;
+  toast('Asking to join…');
+  knock();
 }
 function setNet(on){ $('#netDot').classList.toggle('on', on); }
-
-function startPeer(){
-  me = new Peer(PEER_OPTS);
-  me.on('open', () => claimHub());
-  me.on('call', onIncoming);
-  me.on('connection', setupDc);
-  me.on('disconnected', () => { setNet(false); if (!leaving) setTimeout(() => { if (!leaving && me && me.disconnected && !me.destroyed) me.reconnect(); }, 1000); });
-  me.on('error', e => {
-    if (e.type === 'peer-unavailable'){
-      if (String(e.message).includes(hubId())){ hubConn = null; retry(300 + Math.random() * 1200); }
-      return;
-    }
-    if (['network','server-error','socket-error','socket-closed'].includes(e.type)){ setNet(false); toast('Connection problem, retrying…'); }
+function hexId(){ return 'p' + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); }
+function openRoom(){
+  sb = sb || supabase.createClient(SB_URL, SB_KEY, {realtime: {params: {eventsPerSecond: 20}}});
+  myId = hexId(); admitted = false; gotSync = false; settled = false; known.clear();
+  ch = sb.channel('tatap:' + room, {config: {broadcast: {self: false}, presence: {key: myId}}});
+  ch.on('broadcast', {event: 'm'}, ({payload}) => onBus(payload));
+  ch.on('presence', {event: 'sync'}, onPresence);
+  const mine = ch;
+  ch.subscribe(status => {
+    if (ch !== mine || leaving) return;
+    if (status === 'SUBSCRIBED') afterSubscribe();
+    else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT'){ setNet(false); toast('Connection problem, retrying…'); }
+    else if (status === 'CLOSED') setNet(false);
   });
+}
+function closeRoom(){
+  clearInterval(healT); clearTimeout(knockT);
+  const c = ch; ch = null;
+  if (c && sb){ try { c.untrack(); } catch(e){} sb.removeChannel(c).catch(() => {}); }
 }
 
 // ---------- join / leave ----------
@@ -1086,7 +1148,7 @@ function codeBusy(){
 }
 async function join(code, host, custom){
   room = cleanCode(code); if (!room){ toast('That code doesn’t look right'); return; }
-  if (!window.Peer){ toast('Couldn’t load the calling library. Check your connection.'); return; }
+  if (!window.supabase){ toast('Couldn’t load the meeting service. Check your connection.'); return; }
   myName = safeName($('#name').value);
   store.set('tatap-name', myName);
   try { ac = ac || new AudioContext(); ac.resume(); } catch(e){}
@@ -1105,20 +1167,17 @@ async function join(code, host, custom){
   if (micTrack) meter(new MediaStream([micTrack]), $('#self'));
   if (isHost && roomPass) addSys('This room has a passcode. Share it with the people you invite.');
   setNet(false); SFX.join();
-  startPeer();
+  openRoom();
 }
 function leave(){
   if (!inCall) return;
   stopRec();
-  leaving = true; inCall = false; clearTimeout(retryT);
+  leaving = true; inCall = false;
   stopScreen();
-  for (const p of peers.values()){ try { p.call.close(); } catch(e){} }
-  for (const c of dcs.values()){ try { c.close(); } catch(e){} }
-  peers.clear(); members.clear(); dcs.clear(); peerState.clear();
-  try { hubConn && hubConn.close(); } catch(e){}
-  try { hub && hub.destroy(); } catch(e){}
-  try { me && me.destroy(); } catch(e){}
-  hub = hubConn = me = null;
+  closeRoom();
+  for (const p of peers.values()){ try { p.pc.close(); } catch(e){} }
+  peers.clear(); dcs.clear(); peerState.clear(); known.clear();
+  admitted = false;
   isHost = false; roomLocked = false; waitingGate = false; hand = false; checkCustom = false;
   $('#grid').innerHTML = ''; $('#spot').innerHTML = '';
   closeSettings(); closePops(); setChat(false); clearNotes(); unread = 0; updUnread(); $('#gate').hidden = true;
@@ -1127,7 +1186,7 @@ function leave(){
   showLobbyFor(room); refreshVideo(); refreshButtons();
   SFX.leave(); toast('You left the meeting');
 }
-addEventListener('pagehide', () => { if (inCall){ try { hub && hub.destroy(); me && me.destroy(); } catch(e){} } });
+addEventListener('pagehide', () => { if (inCall){ closeRoom(); for (const p of peers.values()) try { p.pc.close(); } catch(e){} } });
 
 async function invite(){
   closePops();
